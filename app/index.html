@@ -40,6 +40,7 @@
             <li class="nav-item"><a class="nav-link active" aria-current="page" href="index.html">Wishlist</a></li>
             <li class="nav-item"><a class="nav-link" href="submit.html">Submit</a></li>
             <li class="nav-item"><a class="nav-link" href="about.html">About</a></li>
+            <li class="nav-item"><button type="button" class="nav-link btn btn-link" data-bs-toggle="offcanvas" data-bs-target="#how-it-works" aria-controls="how-it-works">How it works</button></li>
           </ul>
         </div>
       </div>
@@ -58,7 +59,7 @@
     <section class="container py-4" aria-labelledby="list-title">
       <h2 id="list-title" class="visually-hidden">Suggestions</h2>
 
-      <div class="d-flex flex-column flex-md-row gap-3 justify-content-between align-items-md-center mb-4">
+      <div class="toolbar mb-4">
         <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter by category" id="category-filters">
           <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 active" data-category="all" aria-pressed="true">All</button>
           <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-category="lecture" aria-pressed="false">Lecture Feedback</button>
@@ -66,13 +67,30 @@
           <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-category="revision" aria-pressed="false">Revision Request</button>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
-          <label for="sort-select" class="form-label mb-0 text-nowrap">Sort by</label>
-          <select id="sort-select" class="form-select form-select-sm">
-            <option value="new">Newest</option>
-            <option value="top">Most upvoted</option>
-          </select>
+        <div class="toolbar-row">
+          <div class="search-box">
+            <label for="search-input" class="visually-hidden">Search suggestions</label>
+            <input id="search-input" type="search" class="form-control form-control-sm" placeholder="Search suggestions or module codes" autocomplete="off">
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <label for="sort-select" class="form-label mb-0 text-nowrap">Sort by</label>
+            <select id="sort-select" class="form-select form-select-sm">
+              <option value="new">Newest</option>
+              <option value="top">Most upvoted</option>
+            </select>
+          </div>
+
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="staff-toggle">
+            <label class="form-check-label text-nowrap" for="staff-toggle">Staff view <span class="text-body-secondary small">(demo)</span></label>
+          </div>
         </div>
+      </div>
+
+      <div id="load-alert" class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert" hidden>
+        <span><strong>Suggestions could not be loaded.</strong> <span class="load-alert-text"></span></span>
+        <button type="button" id="retry-load" class="btn btn-sm btn-outline-danger">Try again</button>
       </div>
 
       <p id="results-status" class="text-body-secondary small" role="status" aria-live="polite">Loading suggestions…</p>
@@ -80,7 +98,7 @@
       <div id="wishlist-grid" class="row g-4"></div>
 
       <div id="empty-state" class="text-center py-5" hidden>
-        <p class="mb-3">No suggestions in this category yet.</p>
+        <p class="mb-3" id="empty-text">No suggestions in this category yet.</p>
         <a class="btn btn-primary" href="submit.html">Be the first to add one</a>
       </div>
     </section>
@@ -99,6 +117,28 @@
       </div>
     </div>
   </footer>
+
+  <!-- "How it works" off-canvas panel (opened from the navbar) -->
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="how-it-works" aria-labelledby="how-it-works-title">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="how-it-works-title">How the Feedback Box works</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+      <ol class="how-steps">
+        <li><strong>Share a suggestion.</strong> Pick a category: Lecture Feedback, Lab Equipment or Revision Request. Add a module code if it helps.</li>
+        <li><strong>Upvote what matters.</strong> Each student can give every suggestion one +1, so the most wanted topics rise to the top.</li>
+        <li><strong>Watch the status.</strong> Staff mark suggestions as <em>Planned</em> or <em>Done</em> so everyone can see what's happening.</li>
+      </ol>
+      <h3 class="h6 mt-4">Your privacy</h3>
+      <p class="small mb-3">Suggestions are anonymous: we don't ask for your name or email. Please don't include personal details in your message.</p>
+      <h3 class="h6">Tips</h3>
+      <ul class="small mb-0">
+        <li>Use <em>Most upvoted</em> to see what other students care about most.</li>
+        <li>Search for a module code, like CSI_5_WET, to find related suggestions.</li>
+      </ul>
+    </div>
+  </div>
 
   <!-- Success toast (announced to screen readers) -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3">
@@ -130,6 +170,7 @@
   <script src="assets/js/api.js"></script>
   <script src="assets/js/ui.js"></script>
   <script src="assets/js/upvote.js"></script>
+  <script src="assets/js/status.js"></script>
   <script src="assets/js/wishlist.js"></script>
 </body>
 </html>
