@@ -6,7 +6,7 @@ CSI_5_WET Web Technologies, CW2 group project (Theme 5), London South Bank Unive
 
 **Live site:** <https://wet-cw-lsbu-campus-feedback-hub.wasmer.app>
 
-Students can submit anonymous suggestions (Lecture Feedback, Lab Equipment, Revision Request), browse them on the **Topic Wishlist**, filter and sort them, and **+1 upvote** the ones they agree with. Everything updates with `fetch()`, with no page reloads.
+Students can submit anonymous suggestions (Lecture Feedback, Lab Equipment, Revision Request), browse them on the **Topic Wishlist**, filter, sort and search them, and **+1 upvote** the ones they agree with. In **Staff view** a suggestion can be marked *Open*, *Planned* or *Done*. Everything updates with `fetch()`, with no page reloads.
 
 Built on the module's PHP app template (see `README.pdf`): everything the site needs is in `app/`, checks are in `test.sh`, and Wasmer Edge hosts it.
 
@@ -39,7 +39,7 @@ Keep the server running. In a second terminal, in the project folder (Git Bash o
 bash test.sh http://localhost:8000
 ```
 
-Every line should say `PASS`. The tests add one suggestion and one upvote, so discard the change to `app/data/suggestions.json` in GitHub Desktop before you commit.
+Every line should say `PASS` (22 checks). The tests add one suggestion and one upvote, so discard the change to `app/data/suggestions.json` in GitHub Desktop before you commit.
 
 ## Folder structure
 
@@ -53,7 +53,8 @@ Every line should say `PASS`. The tests add one suggestion and one upvote, so di
 │   ├── app.js                  Template example script (not loaded by our pages)
 │   ├── api/
 │   │   ├── suggestions.php     GET list / POST new
-│   │   └── upvote.php          POST {id}
+│   │   ├── upvote.php          POST {id}
+│   │   └── status.php          POST {id, status}
 │   ├── lib/
 │   │   ├── storage.php         read_all(), update_locked() with flock
 │   │   └── response.php        json_ok(), json_error(), method + body checks
@@ -63,8 +64,9 @@ Every line should say `PASS`. The tests add one suggestion and one upvote, so di
 │   │       ├── api.js          fetch() wrappers + error handling
 │   │       ├── ui.js           toasts, error modal, card builder
 │   │       ├── validate.js     client-side validation rules
-│   │       ├── wishlist.js     load, filter, sort, render cards
+│   │       ├── wishlist.js     load, filter, sort, search, render cards
 │   │       ├── upvote.js       +1 button, localStorage repeat-vote guard
+│   │       ├── status.js       Staff view: Open / Planned / Done buttons
 │   │       └── submit.js       form submit flow
 │   ├── data/
 │   │   └── suggestions.json    Starting data (sample suggestions)
@@ -93,6 +95,8 @@ Every response uses the same envelope: `{"ok": true, "data": ...}` or `{"ok": fa
 | `GET api/suggestions.php` | optional `?category=lecture\|lab\|revision`, `?sort=top\|new` | `200` array of suggestions | `400` unknown category or sort |
 | `POST api/suggestions.php` | JSON `{category, module_code?, message}` | `201` the new suggestion | `400` validation failed, `500` storage error |
 | `POST api/upvote.php` | JSON `{id}` | `200` `{id, upvotes}` | `400` missing id, `404` unknown id, `500` storage error |
+| `POST api/status.php` | JSON `{id, status}` (`open`, `planned`, `done`) | `200` `{id, status}` | `400` invalid status, `404` unknown id, `500` storage error |
+| `api.php` | Template entry point: `GET`/`POST` go to `api/suggestions.php`, `?action=upvote` to `api/upvote.php`, `?action=status` to `api/status.php` | as above | as above |
 
 A suggestion looks like this:
 
@@ -115,7 +119,8 @@ A suggestion looks like this:
 | `category` | Required; one of `lecture`, `lab`, `revision` |
 | `module_code` | Optional; uppercased; must match `^[A-Z]{3}_\d_[A-Z]{2,5}$` (e.g. `CSI_5_WET`) |
 | `message` | Required; HTML tags stripped; 10–500 characters |
-| `id`, `upvotes`, `created_at`, `status` | Set by the server only, never trusted from the client |
+| `status` | `open` when created; only `api/status.php` can change it, to `open`, `planned` or `done` |
+| `id`, `upvotes`, `created_at` | Set by the server only, never trusted from the client |
 
 ## Security and data integrity
 
@@ -123,6 +128,15 @@ A suggestion looks like this:
 - **Simultaneous writes:** `update_locked()` holds `flock(LOCK_EX)` for the whole read → change → write cycle, so two votes at the same moment both count.
 - **Corrupt data:** if `json_decode` fails, the API returns `500` and never overwrites the file.
 - **Repeat votes:** voted IDs are saved in `localStorage`, and the button locks after one vote.
+
+## Accessibility and feedback
+
+- Semantic `header`, `nav`, `main`, `section`, `form` and `footer`, a skip link, and a label on every control.
+- Four kinds of accessible feedback: inline form errors (`aria-invalid` + `.invalid-feedback`), a success toast (`role="status"`), an error modal (`role="alertdialog"`), and a load-error alert (`role="alert"`) with a *Try again* button.
+- An off-canvas **How it works** panel, opened from the navbar, explains the board and privacy; it closes with Esc.
+- Filter buttons use `aria-pressed`; the result count is announced with `aria-live`.
+
+**Staff view** is a demonstration feature with no login: anyone can turn it on. A real version would need staff accounts.
 
 ## CI
 
