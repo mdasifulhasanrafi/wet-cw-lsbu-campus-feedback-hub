@@ -33,7 +33,6 @@
     const cards = shown.map((s) => {
       const col = UI.buildCard(s);
       Upvote.attach(col.querySelector('.upvote-btn'), s);
-      Status.attach(col, s);
       return col;
     });
     grid.replaceChildren(...cards);
