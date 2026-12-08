@@ -1,0 +1,12 @@
+# Where to host the app (Wasmer Edge).
+# Spaces matter in YAML: keep the indentation as it is.
+kind: wasmer.io/App.v0
+name: wet-cw-lsbu-campus-feedback-hub                  # CHANGE: same as your Project link
+owner: mdasifulhasanrafi      # CHANGE: remove the first # and add your username
+package: .
+# Saved data lives on a volume so it survives redeploys.
+env:
+  DATA_FILE: /storage/suggestions.json
+volumes:
+  - name: storage
+    mount: /storage
