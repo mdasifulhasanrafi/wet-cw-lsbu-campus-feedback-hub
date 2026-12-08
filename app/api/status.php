@@ -1,0 +1,49 @@
+<?php
+/**
+ * api/status.php
+ *   POST {id, status}  → 200 {id, status}
+ *   status must be open, planned or done (staff use it to show progress).
+ *   400 missing/invalid input · 404 unknown id · 500 storage failure
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/../lib/response.php';
+require __DIR__ . '/../lib/storage.php';
+
+const STATUSES = ['open', 'planned', 'done'];
+
+require_method(['POST']);
+
+$body = read_json_body();
+
+if (!isset($body['id']) || !is_string($body['id']) || empty(trim($body['id']))) {
+    json_error('id is required', 400);
+}
+if (!isset($body['status']) || !in_array($body['status'], STATUSES, true)) {
+    json_error('status must be open, planned or done', 400);
+}
+$id = trim($body['id']);
+$status = $body['status'];
+
+try {
+    // Change the status inside the exclusive lock, like an upvote.
+    $result = update_locked(function (array &$store) use ($id, $status) {
+        foreach ($store['suggestions'] as &$s) {
+            if ($s['id'] === $id) {
+                $s['status'] = $status;
+                return ['id' => $s['id'], 'status' => $s['status']];
+            }
+        }
+        return null;
+    });
+} catch (StorageException | JsonException $e) {
+    error_log('[status] ' . $e->getMessage());
+    json_error('Could not save the status. Please try again.', 500);
+}
+
+if ($result === null) {
+    json_error('Suggestion not found', 404);
+}
+
+json_ok($result);
