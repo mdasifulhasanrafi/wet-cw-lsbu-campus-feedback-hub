@@ -5,60 +5,36 @@ on:
   pull_request:
 
 jobs:
-  checks:
+  # Runs on every push and pull request.
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
 
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: 1. PHP syntax check
-        run: |
-          find . -name "*.php" -not -path "./node_modules/*" -print0 | xargs -0 -n1 php -l
+      - name: PHP syntax check
+        run: find app -name "*.php" -print0 | xargs -0 -n1 php -l
 
-      - name: 2. Validate data file against JSON schema
-        run: npx --yes ajv-cli@5 validate -s schema/suggestions.schema.json -d data/suggestions.json --spec=draft7
+      - name: Validate the data file against the JSON schema
+        run: npx --yes ajv-cli@5 validate -s app/schema/suggestions.schema.json -d app/data/suggestions.json --spec=draft7
 
-      - name: 3. HTML check
-        run: |
-          if ls *.html >/dev/null 2>&1; then
-            npx --yes html-validate@8 *.html
-          else
-            echo "No HTML pages yet - skipping"
-          fi
+      - name: Check the HTML pages
+        run: npx --yes html-validate@8 app/index.html app/submit.html app/about.html
 
-      - name: 4. API smoke test
+      - name: Start the app and run test.sh
         run: |
-          cp data/suggestions.json /tmp/backup.json
-          php -S 127.0.0.1:8000 >/tmp/php.log 2>&1 &
+          php -S localhost:8000 -t app > server.log 2>&1 &
           sleep 2
-          check () {  # usage: check EXPECTED_STATUS curl-args...
-            expected=$1; shift
-            got=$(curl -s -o /dev/null -w "%{http_code}" "$@")
-            echo "expected $expected got $got  ->  $*"
-            [ "$got" = "$expected" ]
-          }
-          check 200 http://127.0.0.1:8000/api/suggestions.php
-          check 200 "http://127.0.0.1:8000/api/suggestions.php?category=lab&sort=top"
-          check 400 "http://127.0.0.1:8000/api/suggestions.php?category=nope"
-          check 201 -X POST -H "Content-Type: application/json" \
-            -d '{"category":"lab","message":"CI smoke test message"}' http://127.0.0.1:8000/api/suggestions.php
-          check 400 -X POST -H "Content-Type: application/json" \
-            -d '{"category":"lab","message":"short"}' http://127.0.0.1:8000/api/suggestions.php
-          check 200 -X POST -H "Content-Type: application/json" \
-            -d '{"id":"s_6755a1c2e9f3b"}' http://127.0.0.1:8000/api/upvote.php
-          check 404 -X POST -H "Content-Type: application/json" \
-            -d '{"id":"s_doesnotexist"}' http://127.0.0.1:8000/api/upvote.php
-          check 405 -X DELETE http://127.0.0.1:8000/api/upvote.php
-          cp /tmp/backup.json data/suggestions.json
+          bash test.sh http://localhost:8000
 
-            # Runs only if the tests passed and this is a push to main.
+  # Runs only if the tests passed and this is a push to main.
   deploy:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
