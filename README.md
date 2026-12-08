@@ -2,58 +2,87 @@
 
 CSI_5_WET Web Technologies, CW2 group project (Theme 5), London South Bank University.
 
-> Demonstration website developed as an educational exercise.
+> Demonstration website developed as an educational exercise. Not an official London South Bank University service.
+
+**Live site:** <https://wet-cw-lsbu-campus-feedback-hub.wasmer.app>
 
 Students can submit anonymous suggestions (Lecture Feedback, Lab Equipment, Revision Request), browse them on the **Topic Wishlist**, filter and sort them, and **+1 upvote** the ones they agree with. Everything updates with `fetch()`, with no page reloads.
 
+Built on the module's PHP app template (see `README.pdf`): everything the site needs is in `app/`, checks are in `test.sh`, and Wasmer Edge hosts it.
+
 ## Tech stack
 
-- HTML5 + Bootstrap 5.3 (CDN)
+- HTML5 + Bootstrap 5.3 (CDN), Source Sans 3 (Google Fonts)
 - Vanilla JavaScript (no frameworks)
-- PHP 8 back end
-- `data/suggestions.json` for storage (no database), protected by `flock()`
+- PHP 8 back end, no database
+- `app/data/suggestions.json` for storage, written under `flock(LOCK_EX)`
 
 ## Run it locally
 
-You need PHP 8 installed (`php -v` to check).
+You need PHP 8.0 or later (`php -v` to check). On Windows: `winget install PHP.PHP.8.3`, then open a new terminal.
 
 ```bash
 git clone https://github.com/mdasifulhasanrafi/wet-cw-lsbu-campus-feedback-hub.git
-cd wet-cw-lsbu-campus-feedback-hub
+cd wet-cw-lsbu-campus-feedback-hub/app
 php -S localhost:8000
 ```
 
-Then open <http://localhost:8000> in a browser. No Apache or XAMPP is needed.
+Open <http://localhost:8000>. Press Ctrl+C to stop.
 
-> Opening the HTML files directly (or with VS Code Live Server) shows the pages, but the suggestions won't load because the PHP API isn't running. Use `php -S`.
+> Use `php -S`, not Apache/WAMP/MAMP (Apache could let visitors download the data folder), and not VS Code Live Server or double-clicking the HTML (the PHP API won't run, so no suggestions load).
+
+## Test it
+
+Keep the server running. In a second terminal, in the project folder (Git Bash on Windows):
+
+```bash
+bash test.sh http://localhost:8000
+```
+
+Every line should say `PASS`. The tests add one suggestion and one upvote, so discard the change to `app/data/suggestions.json` in GitHub Desktop before you commit.
 
 ## Folder structure
 
 ```
-├── index.html              Topic Wishlist: card grid, filters, sort, upvotes
-├── submit.html             Submission form with live validation
-├── about.html              About, team, attributions
-├── assets/
-│   ├── css/styles.css
-│   └── js/
-│       ├── api.js          fetch() wrappers + error handling
-│       ├── ui.js           toasts, error modal, card builder
-│       ├── validate.js     client-side validation rules
-│       ├── wishlist.js     load, filter, sort, render cards
-│       ├── upvote.js       +1 button, localStorage repeat-vote guard
-│       └── submit.js       form submit flow
-├── api/
-│   ├── suggestions.php     GET list / POST new
-│   └── upvote.php          POST {id}
-├── lib/
-│   ├── storage.php         read_all(), update_locked() with flock
-│   └── response.php        json_ok(), json_error(), method + body checks
-├── data/
-│   ├── suggestions.json
-│   └── .htaccess           blocks direct web access
-├── schema/suggestions.schema.json
-└── .github/workflows/ci.yml
+├── app/                        Everything the site needs (run php -S here)
+│   ├── index.html              Topic Wishlist: card grid, filters, sort, upvotes
+│   ├── submit.html             Submission form with live validation
+│   ├── about.html              About, team, attributions
+│   ├── index.php               Opens index.html (Wasmer needs it to detect PHP)
+│   ├── api.php                 Template entry point: passes requests to api/
+│   ├── app.js                  Template example script (not loaded by our pages)
+│   ├── api/
+│   │   ├── suggestions.php     GET list / POST new
+│   │   └── upvote.php          POST {id}
+│   ├── lib/
+│   │   ├── storage.php         read_all(), update_locked() with flock
+│   │   └── response.php        json_ok(), json_error(), method + body checks
+│   ├── assets/
+│   │   ├── css/styles.css      LSBU-inspired theme on top of Bootstrap
+│   │   └── js/
+│   │       ├── api.js          fetch() wrappers + error handling
+│   │       ├── ui.js           toasts, error modal, card builder
+│   │       ├── validate.js     client-side validation rules
+│   │       ├── wishlist.js     load, filter, sort, render cards
+│   │       ├── upvote.js       +1 button, localStorage repeat-vote guard
+│   │       └── submit.js       form submit flow
+│   ├── data/
+│   │   └── suggestions.json    Starting data (sample suggestions)
+│   └── schema/
+│       └── suggestions.schema.json   JSON schema checked by CI
+├── test.sh                     Automatic checks (run locally and in CI)
+├── app.yaml                    Wasmer app: name, owner, storage volume
+├── wasmer.toml                 Wasmer package (optional token deploy)
+├── .github/workflows/ci.yml    CI: checks + optional deploy
+└── README.pdf                  Module template guide
 ```
+
+## How it works
+
+1. The browser loads a page from `app/`.
+2. The page's JavaScript calls `api/suggestions.php` or `api/upvote.php` with `fetch()`.
+3. The endpoint validates the request, then `lib/storage.php` reads or writes the data file under a lock, and the endpoint replies in JSON. The template's `api.php` passes its requests to the same endpoints.
+4. The JavaScript updates the page without reloading.
 
 ## API
 
@@ -64,6 +93,20 @@ Every response uses the same envelope: `{"ok": true, "data": ...}` or `{"ok": fa
 | `GET api/suggestions.php` | optional `?category=lecture\|lab\|revision`, `?sort=top\|new` | `200` array of suggestions | `400` unknown category or sort |
 | `POST api/suggestions.php` | JSON `{category, module_code?, message}` | `201` the new suggestion | `400` validation failed, `500` storage error |
 | `POST api/upvote.php` | JSON `{id}` | `200` `{id, upvotes}` | `400` missing id, `404` unknown id, `500` storage error |
+
+A suggestion looks like this:
+
+```json
+{
+  "id": "s_6755a1c2e9f3b",
+  "category": "revision",
+  "module_code": "CSI_5_WET",
+  "message": "Extra revision session on fetch() and promises before the demo week",
+  "upvotes": 12,
+  "created_at": "2026-12-05T15:32:10+00:00",
+  "status": "open"
+}
+```
 
 ## Validation rules (client and server)
 
@@ -76,42 +119,44 @@ Every response uses the same envelope: `{"ok": true, "data": ...}` or `{"ok": fa
 
 ## Security and data integrity
 
-- **XSS:** the server strips tags from messages and the browser inserts every piece of user text with `textContent`, never `innerHTML`. Error messages that may echo input are escaped with `htmlspecialchars()`. JSON output uses `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS`.
+- **XSS:** the server strips tags from messages and the browser inserts all user text with `textContent`, never `innerHTML`. Error messages that may echo input are escaped with `htmlspecialchars()`.
 - **Simultaneous writes:** `update_locked()` holds `flock(LOCK_EX)` for the whole read → change → write cycle, so two votes at the same moment both count.
 - **Corrupt data:** if `json_decode` fails, the API returns `500` and never overwrites the file.
 - **Repeat votes:** voted IDs are saved in `localStorage`, and the button locks after one vote.
 
-## Testing
+## CI
 
-CI runs on every push and pull request (`.github/workflows/ci.yml`):
+`.github/workflows/ci.yml` runs on every push and pull request:
 
 1. `php -l` on every PHP file
-2. `data/suggestions.json` validated against `schema/suggestions.schema.json`
+2. `app/data/suggestions.json` validated against `app/schema/suggestions.schema.json`
 3. `html-validate` on the three pages
-4. Smoke test: starts `php -S` and checks the status code of every endpoint
+4. Starts `php -S` and runs `test.sh`
 
-Manual test checklist:
+A second job deploys to Wasmer only if a `WASMER_TOKEN` secret is set; otherwise it's skipped.
 
-- [ ] Message under 10 characters shows an inline error and nothing is sent
-- [ ] Wrong module code (e.g. `wet101`) is rejected
-- [ ] A valid submission appears without a reload and a toast confirms it
-- [ ] Filter buttons and sort dropdown change the cards without a reload
-- [ ] Upvote increases the count once and the button locks, even after refreshing
-- [ ] Navbar collapses into a hamburger on a phone-sized screen
-- [ ] The whole site can be used with the keyboard only (Tab, Enter, Space)
+## Deployment (Wasmer Edge)
+
+The site was imported from GitHub into Wasmer with the **php** preset, PHP 8.3 (32-bit), and no start, build or install commands. Every push to `main` deploys automatically.
+
+- `app.yaml` mounts a **storage volume** at `/storage` and sets `DATA_FILE=/storage/suggestions.json`.
+- On first run, `lib/storage.php` copies the starting data from `app/data/suggestions.json` to the volume. After that, live data stays on the volume, so editing `app/data/suggestions.json` no longer changes the live site.
+- Locally, `DATA_FILE` isn't set, so the app reads and writes `app/data/suggestions.json`.
 
 ## Team
 
 | Member | Responsibility |
 |---|---|
-| M1 | Back end (PHP API, storage, CI), `api.js`, upvote and submit logic |
+| M1 | Back end (PHP API, storage, CI, deployment), `api.js`, upvote and submit logic |
 | M2 | Pages, layout, styling, accessibility, toasts and modal |
-| M3 | Validation, filter and sort, README |
+| M3 | Validation, filter and sort, README, tests |
 | M4 | Report, references, presentation |
 
-Student numbers are listed in the report.
+Student numbers are listed in the report and on the About page.
 
 ## Attributions
 
+- Module two-page PHP app template (CSI_5_WET), which this project's structure, `test.sh`, `app.yaml`, `wasmer.toml` and CI deploy job are based on.
 - [Bootstrap 5.3](https://getbootstrap.com/), MIT licence.
+- [Source Sans 3](https://fonts.google.com/specimen/Source+Sans+3), SIL Open Font License.
 - AI assistance was used for parts of the code; every use is recorded in the team's AI usage log.

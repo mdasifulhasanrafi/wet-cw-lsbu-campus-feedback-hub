@@ -9,14 +9,13 @@
 
 declare(strict_types=1);
 
-// Seed data shipped with the code (sample suggestions).
+// Starting data shipped with the code (sample suggestions).
 const SEED_FILE = __DIR__ . '/../data/suggestions.json';
 
 // Where suggestions are actually saved.
-// Locally this is the seed file itself. On Wasmer Edge the app's own files are
-// not kept between restarts, so app.yaml sets FEEDBACK_DATA_FILE to a file on a
-// persistent volume (/data/suggestions.json).
-define('DATA_FILE', getenv('FEEDBACK_DATA_FILE') ?: SEED_FILE);
+// Locally this is the seed file itself. On Wasmer Edge, app.yaml sets DATA_FILE
+// to a file on a persistent storage volume, so data survives redeploys.
+define('DATA_FILE', getenv('DATA_FILE') ?: SEED_FILE);
 
 const CATEGORIES = ['lecture', 'lab', 'revision'];
 
@@ -40,7 +39,7 @@ function ensure_data_file(): void
 /**
  * Take a lock on the file. Some hosting platforms (WebAssembly runtimes such as
  * Wasmer) don't support flock(); there we log it and carry on, and rely on
- * app.yaml's single_concurrency mode so requests are handled one at a time.
+ * PHP's built-in server, which handles one request at a time.
  */
 function lock_file($fh, int $mode): void
 {
