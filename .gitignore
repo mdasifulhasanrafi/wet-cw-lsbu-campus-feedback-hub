@@ -5,3 +5,6 @@ server.log
 Thumbs.db
 .vscode/
 .idea/
+# Made by the app at run time: never commit
+app/data/ratelimit.json
+app/data/secret.php
