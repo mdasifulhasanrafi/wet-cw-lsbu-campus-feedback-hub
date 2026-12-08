@@ -57,3 +57,22 @@ jobs:
             -d '{"id":"s_doesnotexist"}' http://127.0.0.1:8000/api/upvote.php
           check 405 -X DELETE http://127.0.0.1:8000/api/upvote.php
           cp /tmp/backup.json data/suggestions.json
+
+            # Runs only if the tests passed and this is a push to main.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The token comes from the repository secrets, never from the code.
+    env:
+      WASMER_TOKEN: ${{ secrets.WASMER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to Wasmer Edge
+        run: |
+          if [ -z "$WASMER_TOKEN" ]; then
+            echo "::notice::WASMER_TOKEN is not set; skipping this optional deploy."
+            exit 0
+          fi
+          curl https://get.wasmer.io -sSfL | sh
+          "$HOME/.wasmer/bin/wasmer" deploy --non-interactive

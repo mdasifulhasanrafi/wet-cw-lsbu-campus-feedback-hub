@@ -73,7 +73,7 @@ function handle_post(): void
         json_error('message is required', 400);
     }
     $message = trim(strip_tags($body['message']));
-    $len = mb_strlen($message);
+    $len = text_length($message);
     if ($len < MSG_MIN || $len > MSG_MAX) {
         json_error('message must be between ' . MSG_MIN . ' and ' . MSG_MAX . ' characters', 400);
     }

@@ -1,0 +1,3 @@
+# Block direct web access to the data file (Apache).
+# All reads and writes must go through the API in /api.
+Require all denied
