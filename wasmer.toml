@@ -1,0 +1,21 @@
+# How to run the app: PHP serving the app/ folder.
+# You should not need to change this file.
+
+# The PHP version to run.
+[dependencies]
+"php/php-32" = "^8.3"
+
+# Copy the app/ and data/ folders to the server.
+[fs]
+"/app" = "./app"
+"/data" = "./app/data"
+
+# What to run when the app starts.
+[[command]]
+name = "run"
+module = "php/php-32:php"
+runner = "wasi"
+
+[command.annotations.wasi]
+# Like running php -S in app/, on the port the host uses.
+main-args = ["-t", "/app", "-S", "localhost:8080"]

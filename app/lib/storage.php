@@ -1,6 +1,6 @@
 <?php
 /**
- * lib/storage.php — the ONLY file that opens data/suggestions.json.
+ * lib/storage.php — the ONLY file that opens the suggestions data file.
  *
  * read_all()       shared lock, read, decode
  * update_locked()  exclusive lock around the whole read-modify-write,
@@ -9,10 +9,55 @@
 
 declare(strict_types=1);
 
-const DATA_FILE = __DIR__ . '/../data/suggestions.json';
+// Seed data shipped with the code (sample suggestions).
+const SEED_FILE = __DIR__ . '/../data/suggestions.json';
+
+// Where suggestions are actually saved.
+// Locally this is the seed file itself. On Wasmer Edge the app's own files are
+// not kept between restarts, so app.yaml sets FEEDBACK_DATA_FILE to a file on a
+// persistent volume (/data/suggestions.json).
+define('DATA_FILE', getenv('FEEDBACK_DATA_FILE') ?: SEED_FILE);
+
 const CATEGORIES = ['lecture', 'lab', 'revision'];
 
 class StorageException extends RuntimeException {}
+
+/** First run on a fresh volume: copy the seed data across so the Wishlist isn't empty. */
+function ensure_data_file(): void
+{
+    if (DATA_FILE === SEED_FILE || is_file(DATA_FILE)) {
+        return;
+    }
+    $dir = dirname(DATA_FILE);
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+        throw new StorageException('Cannot create data directory');
+    }
+    if (!@copy(SEED_FILE, DATA_FILE)) {
+        throw new StorageException('Cannot create data file');
+    }
+}
+
+/**
+ * Take a lock on the file. Some hosting platforms (WebAssembly runtimes such as
+ * Wasmer) don't support flock(); there we log it and carry on, and rely on
+ * app.yaml's single_concurrency mode so requests are handled one at a time.
+ */
+function lock_file($fh, int $mode): void
+{
+    if (!@flock($fh, $mode)) {
+        error_log('[storage] flock() not available, continuing without a file lock');
+    }
+}
+
+/** String length that works even if the mbstring extension is missing. */
+function text_length(string $text): int
+{
+    if (function_exists('mb_strlen')) {
+        return mb_strlen($text, 'UTF-8');
+    }
+    // Fallback: count UTF-8 characters by ignoring continuation bytes.
+    return strlen(preg_replace('/[\x80-\xBF]/', '', $text) ?? $text);
+}
 
 /** Decode file contents; throws instead of returning bad data. */
 function decode_store(string $raw): array
@@ -34,16 +79,15 @@ function decode_store(string $raw): array
 /** Return every suggestion (read-only, shared lock). */
 function read_all(): array
 {
+    ensure_data_file();
     $fh = @fopen(DATA_FILE, 'r');
     if ($fh === false) {
         throw new StorageException('Cannot open data file');
     }
     try {
-        if (!flock($fh, LOCK_SH)) {
-            throw new StorageException('Cannot lock data file');
-        }
+        lock_file($fh, LOCK_SH);
         $raw = stream_get_contents($fh);
-        flock($fh, LOCK_UN);
+        @flock($fh, LOCK_UN);
     } finally {
         fclose($fh);
     }
@@ -58,14 +102,13 @@ function read_all(): array
  */
 function update_locked(callable $mutator)
 {
+    ensure_data_file();
     $fh = @fopen(DATA_FILE, 'c+');           // create if missing, don't truncate
     if ($fh === false) {
         throw new StorageException('Cannot open data file');
     }
     try {
-        if (!flock($fh, LOCK_EX)) {
-            throw new StorageException('Cannot lock data file');
-        }
+        lock_file($fh, LOCK_EX);
         $raw = stream_get_contents($fh);
         $store = decode_store($raw === false ? '' : $raw);   // throws on corrupt JSON
 
@@ -81,7 +124,7 @@ function update_locked(callable $mutator)
             throw new StorageException('Cannot write data file');
         }
         fflush($fh);
-        flock($fh, LOCK_UN);
+        @flock($fh, LOCK_UN);
         return $result;
     } finally {
         fclose($fh);
