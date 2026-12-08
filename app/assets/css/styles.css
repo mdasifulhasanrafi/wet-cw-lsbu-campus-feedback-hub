@@ -283,3 +283,124 @@ input:focus-visible {
 .how-steps li {
   margin-bottom: 0.75rem;
 }
+
+/* Bot-trap field: moved off screen so people never see it */
+.hp-field {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.site-footer .staff-link {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ----- Staff dashboard ----- */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.25rem 1.5rem;
+  align-items: start;
+}
+.filter-grid input[type="date"] {
+  width: 10.5rem;
+}
+
+.stat-card {
+  background: #fff;
+  border-radius: 0.5rem;
+  border-top: 4px solid var(--brand-light);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.stat-label {
+  font-size: 0.9rem;
+  color: var(--bs-secondary-color);
+}
+.stat-value {
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--brand);
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.7rem;
+}
+.bar-label {
+  font-size: 0.95rem;
+}
+.bar-track {
+  height: 0.8rem;
+  background: #e8ecf3;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.bar-lecture { background: var(--brand-light); }
+.bar-lab { background: var(--accent); }
+.bar-revision { background: #198754; }
+.bar-value {
+  text-align: right;
+  font-weight: 700;
+}
+
+.top-list li {
+  margin-bottom: 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-table th {
+  font-size: 0.85rem;
+  color: var(--bs-secondary-color);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-table td,
+.admin-table th {
+  padding: 0.75rem 1rem;
+}
+.admin-message {
+  min-width: 16rem;
+  overflow-wrap: anywhere;
+}
+.status-select {
+  min-width: 7.5rem;
+}
+.row-hidden td {
+  background: #f8f0f0;
+  color: var(--bs-secondary-color);
+}
+
+.delete-quote {
+  border-left: 4px solid var(--accent);
+  padding: 0.5rem 0.75rem;
+  background: #f6f7fa;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575.98px) {
+  .bar-row {
+    grid-template-columns: 7.5rem 1fr 2rem;
+  }
+}
+
+/* Keeps the table's visually-hidden labels inside its scroll area, so the page never gets wider than a phone */
+.table-responsive {
+  position: relative;
+}
