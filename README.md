@@ -6,7 +6,7 @@ CSI_5_WET Web Technologies, CW2 group project (Theme 5), London South Bank Unive
 
 **Live site:** <https://wet-cw-lsbu-campus-feedback-hub.wasmer.app>
 
-Students can submit anonymous suggestions (Lecture Feedback, Lab Equipment, Revision Request), browse them on the **Topic Wishlist**, filter, sort and search them, and **+1 upvote** the ones they agree with. In **Staff view** a suggestion can be marked *Open*, *Planned* or *Done*. Everything updates with `fetch()`, with no page reloads.
+Students can submit anonymous suggestions (Lecture Feedback, Lab Equipment, Revision Request), browse them on the **Topic Wishlist**, filter, sort and search them, and **+1 upvote** the ones they agree with. Staff log in to a **dashboard** to review suggestions by day, week, month or date range, export them as CSV, mark them *Open*, *Planned* or *Done*, and hide or delete spam. Everything updates with `fetch()`, with no page reloads.
 
 Built on the module's PHP app template (see `README.pdf`): everything the site needs is in `app/`, checks are in `test.sh`, and Wasmer Edge hosts it.
 
@@ -39,7 +39,13 @@ Keep the server running. In a second terminal, in the project folder (Git Bash o
 bash test.sh http://localhost:8000
 ```
 
-Every line should say `PASS` (22 checks). The tests add one suggestion and one upvote, so discard the change to `app/data/suggestions.json` in GitHub Desktop before you commit.
+Every line should say `PASS`. To include the staff checks, give the password:
+
+```bash
+ADMIN_TEST_PASSWORD='the-password' bash test.sh http://localhost:8000
+```
+
+With the password, the test suggestion is deleted again at the end. CI makes a throwaway password for its own test server. The tests add one suggestion and one upvote, so discard the change to `app/data/suggestions.json` in GitHub Desktop before you commit.
 
 ## Folder structure
 
@@ -48,16 +54,19 @@ Every line should say `PASS` (22 checks). The tests add one suggestion and one u
 │   ├── index.html              Topic Wishlist: card grid, filters, sort, upvotes
 │   ├── submit.html             Submission form with live validation
 │   ├── about.html              About, team, attributions
+│   ├── admin.html              Staff dashboard (login, periods, stats, table, CSV export)
 │   ├── index.php               Opens index.html (Wasmer needs it to detect PHP)
 │   ├── api.php                 Template entry point: passes requests to api/
 │   ├── app.js                  Template example script (not loaded by our pages)
 │   ├── api/
 │   │   ├── suggestions.php     GET list / POST new
 │   │   ├── upvote.php          POST {id}
-│   │   └── status.php          POST {id, status}
+│   │   ├── status.php          POST {id, status} (staff only)
+│   │   └── admin.php           Staff login, list, export, delete
 │   ├── lib/
 │   │   ├── storage.php         read_all(), update_locked() with flock
-│   │   └── response.php        json_ok(), json_error(), method + body checks
+│   │   ├── response.php        json_ok(), json_error(), method + body checks
+│   │   └── security.php        staff login cookie, CSRF check, rate limits, word filter
 │   ├── assets/
 │   │   ├── css/styles.css      LSBU-inspired theme on top of Bootstrap
 │   │   └── js/
@@ -66,7 +75,7 @@ Every line should say `PASS` (22 checks). The tests add one suggestion and one u
 │   │       ├── validate.js     client-side validation rules
 │   │       ├── wishlist.js     load, filter, sort, search, render cards
 │   │       ├── upvote.js       +1 button, localStorage repeat-vote guard
-│   │       ├── status.js       Staff view: Open / Planned / Done buttons
+│   │       ├── admin.js        staff dashboard
 │   │       └── submit.js       form submit flow
 │   ├── data/
 │   │   └── suggestions.json    Starting data (sample suggestions)
@@ -95,8 +104,16 @@ Every response uses the same envelope: `{"ok": true, "data": ...}` or `{"ok": fa
 | `GET api/suggestions.php` | optional `?category=lecture\|lab\|revision`, `?sort=top\|new` | `200` array of suggestions | `400` unknown category or sort |
 | `POST api/suggestions.php` | JSON `{category, module_code?, message}` | `201` the new suggestion | `400` validation failed, `500` storage error |
 | `POST api/upvote.php` | JSON `{id}` | `200` `{id, upvotes}` | `400` missing id, `404` unknown id, `500` storage error |
-| `POST api/status.php` | JSON `{id, status}` (`open`, `planned`, `done`) | `200` `{id, status}` | `400` invalid status, `404` unknown id, `500` storage error |
+| `POST api/status.php` | JSON `{id, status}` (`open`, `planned`, `done`, `hidden`), **staff only** | `200` `{id, status}` | `400` invalid status, `401` not logged in, `404` unknown id |
+| `GET api/admin.php?action=session` | | `200` `{loggedIn}` | |
+| `POST api/admin.php?action=login` | JSON `{password}` | `200`, sets the staff cookie | `401` wrong password, `429` after 5 wrong tries in 15 min |
+| `POST api/admin.php?action=logout` | | `200` | |
+| `GET api/admin.php?action=list` | `from`, `to` (YYYY-MM-DD, UK time), `category`, `status` | `200` `{items, stats}` | `400` bad dates or filters, `401` |
+| `GET api/admin.php?action=export` | same filters | `200` CSV download | `400`, `401` |
+| `POST api/admin.php?action=delete` | JSON `{id}` | `200` | `401`, `404` |
 | `api.php` | Template entry point: `GET`/`POST` go to `api/suggestions.php`, `?action=upvote` to `api/upvote.php`, `?action=status` to `api/status.php` | as above | as above |
+
+Every request that changes data must send the header `X-Requested-With: fetch` (our JavaScript always does), otherwise it gets `403`. Posting can also return `409` (duplicate), `422` (abusive word) or `429` (too many posts).
 
 A suggestion looks like this:
 
@@ -119,7 +136,7 @@ A suggestion looks like this:
 | `category` | Required; one of `lecture`, `lab`, `revision` |
 | `module_code` | Optional; uppercased; must match `^[A-Z]{3}_\d_[A-Z]{2,5}$` (e.g. `CSI_5_WET`) |
 | `message` | Required; HTML tags stripped; 10–500 characters |
-| `status` | `open` when created; only `api/status.php` can change it, to `open`, `planned` or `done` |
+| `status` | `open` when created; only staff can change it, to `open`, `planned`, `done` or `hidden` (hidden = off the public Wishlist) |
 | `id`, `upvotes`, `created_at` | Set by the server only, never trusted from the client |
 
 ## Security and data integrity
@@ -128,6 +145,12 @@ A suggestion looks like this:
 - **Simultaneous writes:** `update_locked()` holds `flock(LOCK_EX)` for the whole read → change → write cycle, so two votes at the same moment both count.
 - **Corrupt data:** if `json_decode` fails, the API returns `500` and never overwrites the file.
 - **Repeat votes:** voted IDs are saved in `localStorage`, and the button locks after one vote.
+- **Staff login:** the password is checked with `password_verify()` against a hash (never stored in plain text). A successful login sets an `HttpOnly`, `SameSite=Strict` cookie signed with a secret key, valid for 2 hours. 5 wrong passwords in 15 minutes locks the login.
+- **CSRF:** every change must carry `X-Requested-With: fetch`, which other websites can't add to a form post.
+- **Spam:** at most 10 suggestions and 60 votes per connection every 10 minutes (`429`), a hidden bot-trap field, and a duplicate check (`409`). Staff can hide or delete anything that gets through.
+- **Abusive words:** a word list in `lib/security.php` blocks common swear words, including tricks like `sh1t` (`422`). Whole words only, so place names like Scunthorpe are fine.
+- **Anonymity:** suggestions never store who wrote them. For rate limiting, network addresses are scrambled with the secret key and kept for 10 minutes in a separate file, never next to the suggestions.
+- **CSV export:** cells starting with `=`, `+`, `-` or `@` get a leading `'`, so a spreadsheet can't run them as formulas.
 
 ## Accessibility and feedback
 
@@ -136,7 +159,23 @@ A suggestion looks like this:
 - An off-canvas **How it works** panel, opened from the navbar, explains the board and privacy; it closes with Esc.
 - Filter buttons use `aria-pressed`; the result count is announced with `aria-live`.
 
-**Staff view** is a demonstration feature with no login: anyone can turn it on. A real version would need staff accounts.
+## Staff dashboard
+
+Open `admin.html` (the **Staff login** link in every footer). The password is given to markers in the report; it is not in this README.
+
+- **Period:** Today, This week (from Monday), This month, All time, or a date range (checked: both dates, start before end, nothing in the future). Days follow UK time.
+- **Filters:** category and status, including Hidden.
+- **Summary:** totals, planned/done, hidden, a bar per category, and the five most upvoted.
+- **Table:** change any status, or delete with a confirmation.
+- **Export CSV:** downloads exactly what the filters show, ready for Excel.
+
+To change the password on the live site, set `ADMIN_PASSWORD_HASH` in Wasmer's environment variables to the output of:
+
+```bash
+php -r "echo password_hash('your-new-password', PASSWORD_DEFAULT);"
+```
+
+**Known limits (for the report):** one shared staff password rather than individual accounts; the rate limit counts per network address, so a whole class on the same Wi-Fi shares one allowance (which is why the vote limit is generous); the word list is short and English-only.
 
 ## CI
 
