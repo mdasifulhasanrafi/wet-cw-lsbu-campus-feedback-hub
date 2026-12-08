@@ -2,18 +2,22 @@
 /**
  * api/status.php
  *   POST {id, status}  → 200 {id, status}
- *   status must be open, planned or done (staff use it to show progress).
- *   400 missing/invalid input · 404 unknown id · 500 storage failure
+ *   status must be open, planned, done or hidden (hidden = removed from the public Wishlist).
+ *   Staff only: needs the admin login cookie (401 otherwise).
+ *   400 missing/invalid input · 401 not logged in · 403 blocked · 404 unknown id · 500 storage failure
  */
 
 declare(strict_types=1);
 
 require __DIR__ . '/../lib/response.php';
 require __DIR__ . '/../lib/storage.php';
+require __DIR__ . '/../lib/security.php';
 
-const STATUSES = ['open', 'planned', 'done'];
+const STATUSES = ['open', 'planned', 'done', 'hidden'];
 
 require_method(['POST']);
+require_fetch_header();
+require_admin();
 
 $body = read_json_body();
 
@@ -21,7 +25,7 @@ if (!isset($body['id']) || !is_string($body['id']) || empty(trim($body['id']))) 
     json_error('id is required', 400);
 }
 if (!isset($body['status']) || !in_array($body['status'], STATUSES, true)) {
-    json_error('status must be open, planned or done', 400);
+    json_error('status must be open, planned, done or hidden', 400);
 }
 $id = trim($body['id']);
 $status = $body['status'];
