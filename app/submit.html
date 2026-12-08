@@ -40,6 +40,7 @@
             <li class="nav-item"><a class="nav-link" href="index.html">Wishlist</a></li>
             <li class="nav-item"><a class="nav-link active" aria-current="page" href="submit.html">Submit</a></li>
             <li class="nav-item"><a class="nav-link" href="about.html">About</a></li>
+            <li class="nav-item"><button type="button" class="nav-link btn btn-link" data-bs-toggle="offcanvas" data-bs-target="#how-it-works" aria-controls="how-it-works">How it works</button></li>
           </ul>
         </div>
       </div>
@@ -116,6 +117,28 @@
       </div>
     </div>
   </footer>
+
+  <!-- "How it works" off-canvas panel (opened from the navbar) -->
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="how-it-works" aria-labelledby="how-it-works-title">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="how-it-works-title">How the Feedback Box works</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+      <ol class="how-steps">
+        <li><strong>Share a suggestion.</strong> Pick a category: Lecture Feedback, Lab Equipment or Revision Request. Add a module code if it helps.</li>
+        <li><strong>Upvote what matters.</strong> Each student can give every suggestion one +1, so the most wanted topics rise to the top.</li>
+        <li><strong>Watch the status.</strong> Staff mark suggestions as <em>Planned</em> or <em>Done</em> so everyone can see what's happening.</li>
+      </ol>
+      <h3 class="h6 mt-4">Your privacy</h3>
+      <p class="small mb-3">Suggestions are anonymous: we don't ask for your name or email. Please don't include personal details in your message.</p>
+      <h3 class="h6">Tips</h3>
+      <ul class="small mb-0">
+        <li>Use <em>Most upvoted</em> to see what other students care about most.</li>
+        <li>Search for a module code, like CSI_5_WET, to find related suggestions.</li>
+      </ul>
+    </div>
+  </div>
 
   <div class="toast-container position-fixed bottom-0 end-0 p-3">
     <div id="app-toast" class="toast align-items-center text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true">

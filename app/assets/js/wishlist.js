@@ -1,6 +1,7 @@
 /**
- * assets/js/wishlist.js — Topic Wishlist page: load, filter, sort, render. (M3)
- * Filtering and sorting ask the server again with fetch(), so there's no page reload.
+ * assets/js/wishlist.js — Topic Wishlist page: load, filter, sort, search, render. (M3)
+ * Category filter and sort ask the server again with fetch(), so there's no page reload.
+ * The search box narrows the cards already loaded, as the user types.
  */
 (function () {
   'use strict';
@@ -10,37 +11,60 @@
 
   const filterGroup = document.getElementById('category-filters');
   const sortSelect = document.getElementById('sort-select');
+  const searchInput = document.getElementById('search-input');
   const statusEl = document.getElementById('results-status');
   const emptyState = document.getElementById('empty-state');
+  const emptyText = document.getElementById('empty-text');
+  const loadAlert = document.getElementById('load-alert');
+  const retryBtn = document.getElementById('retry-load');
 
-  const state = { category: 'all', sort: 'new' };
-  let requestId = 0;   // ignore slow responses that arrive after a newer request
+  const state = { category: 'all', sort: 'new', search: '' };
+  let items = [];       // what the server sent for the current category + sort
+  let requestId = 0;    // ignore slow responses that arrive after a newer request
 
-  function render(items) {
-    const cards = items.map((s) => {
+  function matchesSearch(s) {
+    if (!state.search) return true;
+    const text = (s.message + ' ' + (s.module_code || '')).toLowerCase();
+    return text.includes(state.search);
+  }
+
+  function render() {
+    const shown = items.filter(matchesSearch);
+    const cards = shown.map((s) => {
       const col = UI.buildCard(s);
       Upvote.attach(col.querySelector('.upvote-btn'), s);
+      Status.attach(col, s);
       return col;
     });
     grid.replaceChildren(...cards);
-    emptyState.hidden = items.length > 0;
 
-    const label = state.category === 'all' ? 'all categories' : UI.CATEGORY_LABELS[state.category];
-    statusEl.textContent = 'Showing ' + items.length + ' suggestion' + (items.length === 1 ? '' : 's') + ' in ' + label + '.';
+    emptyState.hidden = shown.length > 0;
+    emptyText.textContent = state.search
+      ? 'No suggestions match "' + searchInput.value.trim() + '".'
+      : 'No suggestions in this category yet.';
+
+    const where = state.category === 'all' ? 'all categories' : UI.CATEGORY_LABELS[state.category];
+    let text = 'Showing ' + shown.length + ' suggestion' + (shown.length === 1 ? '' : 's') + ' in ' + where;
+    if (state.search) text += ' matching "' + searchInput.value.trim() + '" (' + items.length + ' in total)';
+    statusEl.textContent = text + '.';
   }
 
   async function load() {
     const thisRequest = ++requestId;
     grid.setAttribute('aria-busy', 'true');
     statusEl.textContent = 'Loading suggestions…';
+    loadAlert.hidden = true;
     try {
-      const items = await Api.getSuggestions(state);
+      const data = await Api.getSuggestions(state);
       if (thisRequest !== requestId) return;
-      render(items);
+      items = data;
+      render();
     } catch (err) {
       if (thisRequest !== requestId) return;
       statusEl.textContent = 'Suggestions could not be loaded.';
-      UI.showError(err.message);
+      loadAlert.querySelector('.load-alert-text').textContent = err.message;
+      loadAlert.hidden = false;           // Bootstrap alert with a Try again button
+      retryBtn.focus();
     } finally {
       grid.removeAttribute('aria-busy');
     }
@@ -65,6 +89,19 @@
     state.sort = sortSelect.value;
     load();
   });
+
+  // Search: wait until the user pauses typing (150 ms), then filter the cards
+  let searchTimer;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.search = searchInput.value.trim().toLowerCase();
+      render();
+    }, 150);
+  });
+
+  // Try again after a failed load
+  retryBtn.addEventListener('click', load);
 
   load();
 })();

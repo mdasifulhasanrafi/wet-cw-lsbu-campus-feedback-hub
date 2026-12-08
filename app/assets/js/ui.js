@@ -3,6 +3,7 @@
  *   UI.showToast(text)       accessible success toast (role="status")
  *   UI.showError(text)       error modal (role="alertdialog")
  *   UI.buildCard(s, opts)    one suggestion card, built with textContent only
+ *   UI.setStatusBadge(b, st) show open / planned / done on a badge
  *
  * User text is ALWAYS inserted with textContent, never innerHTML (XSS safe).
  */
@@ -32,6 +33,14 @@
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  const STATUS_BADGES = { open: 'text-bg-light border', planned: 'text-bg-info', done: 'text-bg-dark' };
+
+  /** Show a status (open / planned / done) on a badge element. */
+  function setStatusBadge(badge, status) {
+    badge.className = 'badge status-badge ' + (STATUS_BADGES[status] || 'text-bg-light border');
+    badge.textContent = STATUS_LABELS[status] || status;
   }
 
   function showToast(text) {
@@ -73,9 +82,11 @@
     if (s.module_code) {
       badges.append(el('span', 'badge text-bg-light border', s.module_code));
     }
-    if (s.status && s.status !== 'open') {
-      badges.append(el('span', 'badge text-bg-dark', STATUS_LABELS[s.status] || s.status));
-    }
+    // Status badge on every card (staff can change it in Staff view)
+    const statusBadge = el('span', 'badge status-badge');
+    statusBadge.dataset.statusBadge = '';
+    setStatusBadge(statusBadge, s.status || 'open');
+    badges.append(statusBadge);
 
     const message = el('p', 'card-text flex-grow-1 suggestion-message', s.message);
 
@@ -105,5 +116,5 @@
     return col;
   }
 
-  window.UI = { showToast, showError, buildCard, CATEGORY_LABELS };
+  window.UI = { showToast, showError, buildCard, setStatusBadge, CATEGORY_LABELS, STATUS_LABELS };
 })();

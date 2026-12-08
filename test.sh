@@ -2,7 +2,7 @@
 # Quick checks that the app works. Start the app first, then run:
 #   bash test.sh http://localhost:8000
 # The same script runs on GitHub before every deployment.
-# It adds one test suggestion and one vote: tidy app/data/suggestions.json before you commit.
+# It adds one test suggestion and one vote: discard the change to app/data/suggestions.json before you commit.
 
 # Address to test: the first argument, or localhost if none is given.
 BASE="${1:-http://localhost:8000}"
@@ -42,9 +42,16 @@ check "upvote unknown id"           404 -X POST "${JSON[@]}" -d '{"id":"s_doesno
 check "upvote missing id"           400 -X POST "${JSON[@]}" -d '{}' "$BASE/api/upvote.php"
 check "wrong method is refused"     405 -X DELETE "$BASE/api/upvote.php"
 
+# POST: change status (Staff view)
+check "set status to planned"       200 -X POST "${JSON[@]}" -d '{"id":"s_6755a1c2e9f3c","status":"planned"}' "$BASE/api/status.php"
+check "reject unknown status"       400 -X POST "${JSON[@]}" -d '{"id":"s_6755a1c2e9f3c","status":"maybe"}' "$BASE/api/status.php"
+check "status of unknown id"        404 -X POST "${JSON[@]}" -d '{"id":"s_doesnotexist","status":"done"}' "$BASE/api/status.php"
+check "status needs POST"           405 "$BASE/api/status.php"
+
 # The template's api.php passes requests to the same API
 check "api.php lists suggestions"   200 "$BASE/api.php"
 check "api.php validates input"     400 -X POST "${JSON[@]}" -d '{"name":"template example"}' "$BASE/api.php"
+check "api.php status route"        200 -X POST "${JSON[@]}" -d '{"id":"s_6755a1c2e9f3c","status":"open"}' "$BASE/api.php?action=status"
 
 # A non-zero exit tells GitHub the tests failed, which stops the deployment.
 exit $failed

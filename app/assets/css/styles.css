@@ -218,3 +218,68 @@ input:focus-visible {
     display: none;
   }
 }
+
+/* Elements hidden with the hidden attribute stay hidden even with d-flex etc. */
+[hidden] {
+  display: none !important;
+}
+
+/* "How it works" button in the navbar looks like the other links */
+.navbar .nav-link.btn-link {
+  text-decoration: none;
+  border: 0;
+}
+
+/* Toolbar: category pills on top, search / sort / staff switch below */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+.search-box {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+#search-input {
+  padding-left: 2rem;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%2356606a' viewBox='0 0 16 16'%3E%3Cpath d='M11.7 10.3a6.5 6.5 0 1 0-1.4 1.4l3.6 3.6 1.4-1.4-3.6-3.6zM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z'/%3E%3C/svg%3E") no-repeat 0.65rem center;
+}
+.form-switch .form-check-input:checked {
+  background-color: var(--brand-light);
+  border-color: var(--brand-light);
+}
+
+/* Staff status buttons only show in Staff view */
+.staff-controls {
+  display: none !important;
+}
+.staff-view .staff-controls {
+  display: inline-flex !important;
+}
+.staff-controls .btn.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+/* Off-canvas panel */
+.offcanvas-header {
+  background: var(--brand);
+  color: #fff;
+  border-bottom: 4px solid var(--accent);
+}
+.offcanvas-header .btn-close {
+  filter: invert(1) grayscale(1) brightness(2);
+}
+.how-steps {
+  padding-left: 1.2rem;
+}
+.how-steps li {
+  margin-bottom: 0.75rem;
+}
