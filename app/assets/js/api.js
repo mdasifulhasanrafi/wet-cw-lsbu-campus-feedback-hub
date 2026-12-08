@@ -7,6 +7,7 @@
  *   const list = await Api.getSuggestions({ category: 'lab', sort: 'top' });
  *   const created = await Api.createSuggestion({ category, module_code, message });
  *   const { id, upvotes } = await Api.upvote(id);
+ *   const { id, status } = await Api.setStatus(id, 'planned');
  */
 (function () {
   'use strict';
@@ -67,5 +68,12 @@
     });
   }
 
-  window.Api = { getSuggestions, createSuggestion, upvote };
+  function setStatus(id, status) {
+    return request('status.php', {
+      method: 'POST',
+      body: JSON.stringify({ id, status }),
+    });
+  }
+
+  window.Api = { getSuggestions, createSuggestion, upvote, setStatus };
 })();
