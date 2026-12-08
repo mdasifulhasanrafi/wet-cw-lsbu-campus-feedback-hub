@@ -24,6 +24,7 @@
       category: form.elements.category.value.trim(),
       module_code: form.elements.module_code.value.trim().toUpperCase(),
       message: form.elements.message.value.trim(),
+      website: form.elements.website ? form.elements.website.value : '',
     };
   }
 
@@ -55,7 +56,7 @@
 
   function validateAll(values) {
     const errors = {};
-    for (const name of Object.keys(values)) {
+    for (const name of ['category', 'module_code', 'message']) {
       const msg = validateField(name, values[name]);
       if (msg) errors[name] = msg;
     }
