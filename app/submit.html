@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261209">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261209-2">
 </head>
 <body class="d-flex flex-column min-vh-100">
   <a class="visually-hidden-focusable skip-link" href="#main">Skip to main content</a>
@@ -62,9 +62,22 @@
                 <option value="lecture">Lecture Feedback</option>
                 <option value="lab">Lab Equipment</option>
                 <option value="revision">Revision Request</option>
+                <option value="assessment">Assessment &amp; Deadlines</option>
+                <option value="online">Moodle &amp; Online Learning</option>
+                <option value="timetable">Timetable &amp; Rooms</option>
+                <option value="support">Support &amp; Wellbeing</option>
+                <option value="general">General / Other</option>
               </select>
               <div id="category-error" class="invalid-feedback"></div>
             </div>
+
+            <!-- Topic tags: shown only when General / Other is chosen (filled in by validate.js) -->
+            <fieldset id="tag-field" class="tag-field mb-3" aria-describedby="tag-hint tags-error" hidden>
+              <legend class="form-label fs-6 mb-1">What is it about? <span class="text-body-secondary">(optional, up to 3)</span></legend>
+              <p id="tag-hint" class="form-text mt-0 mb-2"><span id="tag-count" aria-live="polite">0 of 3 chosen</span></p>
+              <div id="tag-groups"></div>
+              <div id="tags-error" class="invalid-feedback d-block"></div>
+            </fieldset>
 
             <div class="mb-3">
               <label for="module_code" class="form-label">Module code <span class="text-body-secondary">(optional)</span></label>
@@ -133,7 +146,7 @@
     </div>
     <div class="offcanvas-body">
       <ol class="how-steps">
-        <li><strong>Share a suggestion.</strong> Pick a category: Lecture Feedback, Lab Equipment or Revision Request. Add a module code if it helps.</li>
+        <li><strong>Share a suggestion.</strong> Pick the category that fits best, from Lecture Feedback to Support &amp; Wellbeing. For anything else, choose General / Other and tag the topic. Add a module code if it helps.</li>
         <li><strong>Upvote what matters.</strong> Each student can give every suggestion one +1, so the most wanted topics rise to the top.</li>
         <li><strong>Watch the status.</strong> Staff mark suggestions as <em>Planned</em> or <em>Done</em> so everyone can see what's happening.</li>
       </ol>
@@ -172,9 +185,9 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="assets/js/api.js?v=20261209"></script>
-  <script src="assets/js/ui.js?v=20261209"></script>
-  <script src="assets/js/validate.js?v=20261209"></script>
-  <script src="assets/js/submit.js?v=20261209"></script>
+  <script src="assets/js/api.js?v=20261209-2"></script>
+  <script src="assets/js/ui.js?v=20261209-2"></script>
+  <script src="assets/js/validate.js?v=20261209-2"></script>
+  <script src="assets/js/submit.js?v=20261209-2"></script>
 </body>
 </html>
