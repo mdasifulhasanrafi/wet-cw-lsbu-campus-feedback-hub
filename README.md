@@ -78,6 +78,7 @@ With the password, the test suggestion is deleted again at the end. CI makes a t
 │   │       ├── wishlist.js     load, filter, sort, search, render cards
 │   │       ├── upvote.js       +1 button, localStorage repeat-vote guard
 │   │       ├── admin.js        staff dashboard
+│   │       ├── frame-guard.js  stops other sites framing the pages
 │   │       └── submit.js       form submit flow
 │   ├── data/
 │   │   └── suggestions.json    Starting data (sample suggestions)
@@ -169,15 +170,21 @@ Tags appear on the card, are searchable on the Wishlist, can be filtered on the 
 - **Simultaneous writes:** `update_locked()` holds `flock(LOCK_EX)` for the whole read → change → write cycle, so two votes at the same moment both count.
 - **Corrupt data:** if `json_decode` fails, the API returns `500` and never overwrites the file.
 - **Repeat votes:** voted IDs are saved in `localStorage`, and the button locks after one vote.
-- **Staff login:** the password is checked with `password_verify()` against a hash (never stored in plain text). A successful login sets an `HttpOnly`, `SameSite=Strict` cookie signed with a secret key, valid for 2 hours. 5 wrong passwords in 15 minutes locks the login.
+- **Staff login:** the password is checked with `password_verify()` against a hash (never stored in plain text). A successful login sets an `HttpOnly`, `SameSite=Strict` cookie signed with a secret key, valid for 2 hours. **Logging out revokes every cookie issued before it**, so a copied cookie is useless afterwards. 5 wrong passwords in 15 minutes locks the login.
 - **CSRF:** every change must carry `X-Requested-With: fetch`, which other websites can't add to a form post.
-- **Spam:** at most 10 suggestions and 60 votes per connection every 10 minutes (`429`), a hidden bot-trap field, and a duplicate check (`409`). Staff can hide or delete anything that gets through.
-- **Abusive words:** a word list in `lib/security.php` blocks common swear words, including tricks like `sh1t` (`422`). Whole words only, so place names like Scunthorpe are fine.
+- **Spam:** at most 10 suggestions and 60 votes per connection every 10 minutes, **plus site-wide caps** (40 suggestions, 600 votes and 20 wrong passwords) that faking the `X-Forwarded-For` header can't dodge (`429`). Behind the host's proxy only the last `X-Forwarded-For` entry (added by the proxy) is trusted. Also a hidden bot-trap field and a duplicate check (`409`). Staff can hide or delete anything that gets through.
+- **Abusive words:** a word list in `lib/security.php` blocks common swear words (`422`), including tricks: `sh1t`, `$h!t`, `SHIT`, `s h i t`, `s.h.i.t`, `shiiiit`, `f*ck`, `shitty`, and look-alike letters from other alphabets (`ѕhіt` in Cyrillic). Whole words only, so Scunthorpe, Dickens or "class assessment" are fine.
 - **Anonymity:** suggestions never store who wrote them. For rate limiting, network addresses are scrambled with the secret key and kept for 10 minutes in a separate file, never next to the suggestions.
 - **Request size:** bodies over 10 KB are refused with `413` before they are read, so nobody can tie up the server with huge uploads.
 - **Content Security Policy:** every page tells the browser to run scripts only from this site and the Bootstrap CDN (no inline scripts), and to load styles and fonts only from this site, the CDN and Google Fonts. Even if injected code got onto a page, the browser would refuse to run it. API replies carry `default-src 'none'` so they can never act as a page.
 - **Subresource Integrity:** the Bootstrap CSS and JS links carry a `sha384` fingerprint, so the browser refuses them if the CDN ever serves altered files. (`connect-src` also allows the CDN only so DevTools can fetch Bootstrap's source maps.)
+- **Clickjacking:** `assets/js/frame-guard.js` loads first on every page; if another site puts the page in a frame, it hides itself and tries to break out.
+- **Malformed input:** arrays, objects or numbers where text is expected (in JSON, the address bar or cookies) are refused with `400`/`401`, never a PHP error.
 - **CSV export:** cells starting with `=`, `+`, `-` or `@` get a leading `'`, so a spreadsheet can't run them as formulas.
+
+## Penetration test
+
+The team ran 82 attacks against a copy of the app started like the live site: XSS and PHP injection, malformed JSON and type confusion, HTTP methods and path traversal, forged and replayed login cookies, rate-limit bypass with faked `X-Forwarded-For`, 100 simultaneous votes and 40 simultaneous posts, abusive-word tricks, hidden-content access and CSV formulas. The first run found 11 issues (faked addresses beat the rate limits, cookies survived logout, an array cookie caused a PHP error, several filter bypasses, clickjacking, untidy warnings). All were fixed, and the re-run found 0. The most important attacks are now part of `test.sh`, so CI repeats them on every push.
 
 ## Accessibility and feedback
 
