@@ -6,7 +6,7 @@ CSI_5_WET Web Technologies, CW2 group project (Theme 5), London South Bank Unive
 
 **Live site:** <https://wet-cw-lsbu-campus-feedback-hub.wasmer.app>
 
-Students can submit anonymous suggestions (Lecture Feedback, Lab Equipment, Revision Request), browse them on the **Topic Wishlist**, filter, sort and search them, and **+1 upvote** the ones they agree with. Staff log in to a **dashboard** to review suggestions by day, week, month or date range, export them as CSV, mark them *Open*, *Planned* or *Done*, and hide or delete spam. Everything updates with `fetch()`, with no page reloads.
+Students can submit anonymous suggestions in eight categories, browse them on the **Topic Wishlist**, filter, sort and search them, and **+1 upvote** the ones they agree with. Staff log in to a **dashboard** to review suggestions by day, week, month or date range, export them as CSV, mark them *Open*, *Planned* or *Done*, and hide or delete spam. Everything updates with `fetch()`, with no page reloads.
 
 Built on the module's PHP app template (see `README.pdf`): everything the site needs is in `app/`, checks are in `test.sh`, and Wasmer Edge hosts it.
 
@@ -66,7 +66,8 @@ With the password, the test suggestion is deleted again at the end. CI makes a t
 │   ├── lib/
 │   │   ├── storage.php         read_all(), update_locked() with flock
 │   │   ├── response.php        json_ok(), json_error(), method + body checks
-│   │   └── security.php        staff login cookie, CSRF check, rate limits, word filter
+│   │   ├── security.php        staff login cookie, CSRF check, rate limits, word filter
+│   │   └── categories.php      the category and topic-tag lists
 │   ├── assets/
 │   │   ├── css/styles.css      LSBU-inspired theme on top of Bootstrap
 │   │   └── js/
@@ -129,11 +130,33 @@ A suggestion looks like this:
 }
 ```
 
+## Categories and topic tags
+
+| Key | Category |
+|---|---|
+| `lecture` | Lecture Feedback (required by the brief) |
+| `lab` | Lab Equipment (required by the brief) |
+| `revision` | Revision Request (required by the brief) |
+| `assessment` | Assessment & Deadlines |
+| `online` | Moodle & Online Learning |
+| `timetable` | Timetable & Rooms |
+| `support` | Support & Wellbeing |
+| `general` | General / Other |
+
+Choosing **General / Other** shows up to three optional **topic tags**:
+
+- **Campus & facilities:** Library, Study spaces, Wi-Fi & IT, Printing, Catering & food, Accessibility, Safety & security
+- **Student life:** Clubs & societies, Students' Union, Events, Travel & transport
+- **Course & career:** Placements & careers, Communication from staff, Course organisation, Feedback on this site
+
+Tags appear on the card, are searchable on the Wishlist, can be filtered on the staff dashboard (with a *Top topic tags* count), and are exported as a CSV column. The lists live in `lib/categories.php` (PHP) and `assets/js/ui.js` (JavaScript); keep them in step.
+
 ## Validation rules (client and server)
 
 | Field | Rule |
 |---|---|
-| `category` | Required; one of `lecture`, `lab`, `revision` |
+| `category` | Required; one of the eight keys above |
+| `tags` | Optional list; only with `general`; known tags only, no repeats, at most 3 |
 | `module_code` | Optional; uppercased; must match `^[A-Z]{3}_\d_[A-Z]{2,5}$` (e.g. `CSI_5_WET`) |
 | `message` | Required; HTML tags stripped; 10–500 characters |
 | `status` | `open` when created; only staff can change it, to `open`, `planned`, `done` or `hidden` (hidden = off the public Wishlist) |
