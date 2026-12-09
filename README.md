@@ -173,6 +173,8 @@ Tags appear on the card, are searchable on the Wishlist, can be filtered on the 
 - **Spam:** at most 10 suggestions and 60 votes per connection every 10 minutes (`429`), a hidden bot-trap field, and a duplicate check (`409`). Staff can hide or delete anything that gets through.
 - **Abusive words:** a word list in `lib/security.php` blocks common swear words, including tricks like `sh1t` (`422`). Whole words only, so place names like Scunthorpe are fine.
 - **Anonymity:** suggestions never store who wrote them. For rate limiting, network addresses are scrambled with the secret key and kept for 10 minutes in a separate file, never next to the suggestions.
+- **Request size:** bodies over 10 KB are refused with `413` before they are read, so nobody can tie up the server with huge uploads.
+- **Content Security Policy:** every page tells the browser to run scripts only from this site and the Bootstrap CDN (no inline scripts), and to load styles and fonts only from this site, the CDN and Google Fonts. Even if injected code got onto a page, the browser would refuse to run it. API replies carry `default-src 'none'` so they can never act as a page.
 - **CSV export:** cells starting with `=`, `+`, `-` or `@` get a leading `'`, so a spreadsheet can't run them as formulas.
 
 ## Accessibility and feedback

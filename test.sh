@@ -57,6 +57,10 @@ check "reject unknown tag"          400 -X POST "${JSON[@]}" -d '{"category":"ge
 check "reject more than 3 tags"     400 -X POST "${JSON[@]}" -d '{"category":"general","message":"Suggestion with four tags here","tags":["library","printing","events","travel"]}' "$BASE/api/suggestions.php"
 check "filter by a new category"    200 "$BASE/api/suggestions.php?category=assessment"
 check "reject bad module code"      400 -X POST "${JSON[@]}" -d '{"category":"lab","module_code":"wet101","message":"Bad module code test"}' "$BASE/api/suggestions.php"
+BIG=$(head -c 20000 /dev/zero | tr '\0' 'a')
+check "refuse a huge request (413)" 413 -X POST "${JSON[@]}" -d "{\"category\":\"lab\",\"message\":\"$BIG\"}" "$BASE/api/suggestions.php"
+if curl -s -D - -o /dev/null "$BASE/api/suggestions.php" | grep -qi "content-security-policy"; then echo "PASS  API sends a security policy"; else echo "FAIL  API sends a security policy"; failed=1; fi
+if curl -s "$BASE/" | grep -q 'http-equiv="Content-Security-Policy"'; then echo "PASS  pages carry a security policy"; else echo "FAIL  pages carry a security policy"; failed=1; fi
 check "reject invalid JSON"         400 -X POST "${JSON[@]}" -d '{oops' "$BASE/api/suggestions.php"
 
 # POST: upvote
