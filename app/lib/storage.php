@@ -17,7 +17,8 @@ const SEED_FILE = __DIR__ . '/../data/suggestions.json';
 // to a file on a persistent storage volume, so data survives redeploys.
 define('DATA_FILE', getenv('DATA_FILE') ?: SEED_FILE);
 
-const CATEGORIES = ['lecture', 'lab', 'revision'];
+require_once __DIR__ . '/categories.php';
+const CATEGORIES = ['lecture', 'lab', 'revision', 'assessment', 'online', 'timetable', 'support', 'general'];
 
 class StorageException extends RuntimeException {}
 
