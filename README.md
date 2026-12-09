@@ -4,7 +4,7 @@ CSI_5_WET Web Technologies, CW2 group project (Theme 5), London South Bank Unive
 
 > Demonstration website developed as an educational exercise. Not an official London South Bank University service.
 
-**Live site:** <https://wet-cw-lsbu-campus-feedback-hub.wasmer.app>
+**Live site:** <https://lsbu-fb-wet.wasmer.app>
 
 Students can submit anonymous suggestions in eight categories, browse them on the **Topic Wishlist**, filter, sort and search them, and **+1 upvote** the ones they agree with. Staff log in to a **dashboard** to review suggestions by day, week, month or date range, export them as CSV, mark them *Open*, *Planned* or *Done*, and hide or delete spam. Everything updates with `fetch()`, with no page reloads.
 
