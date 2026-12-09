@@ -56,6 +56,7 @@ With the password, the test suggestion is deleted again at the end. CI makes a t
 │   ├── about.html              About, team, attributions
 │   ├── admin.html              Staff dashboard (login, periods, stats, table, CSV export)
 │   ├── index.php               Opens index.html (Wasmer needs it to detect PHP)
+│   ├── favicon.svg             Tab icon
 │   ├── api.php                 Template entry point: passes requests to api/
 │   ├── app.js                  Template example script (not loaded by our pages)
 │   ├── api/
@@ -175,6 +176,7 @@ Tags appear on the card, are searchable on the Wishlist, can be filtered on the 
 - **Anonymity:** suggestions never store who wrote them. For rate limiting, network addresses are scrambled with the secret key and kept for 10 minutes in a separate file, never next to the suggestions.
 - **Request size:** bodies over 10 KB are refused with `413` before they are read, so nobody can tie up the server with huge uploads.
 - **Content Security Policy:** every page tells the browser to run scripts only from this site and the Bootstrap CDN (no inline scripts), and to load styles and fonts only from this site, the CDN and Google Fonts. Even if injected code got onto a page, the browser would refuse to run it. API replies carry `default-src 'none'` so they can never act as a page.
+- **Subresource Integrity:** the Bootstrap CSS and JS links carry a `sha384` fingerprint, so the browser refuses them if the CDN ever serves altered files. (`connect-src` also allows the CDN only so DevTools can fetch Bootstrap's source maps.)
 - **CSV export:** cells starting with `=`, `+`, `-` or `@` get a leading `'`, so a spreadsheet can't run them as formulas.
 
 ## Accessibility and feedback
