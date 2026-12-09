@@ -10,16 +10,25 @@
 (function () {
   'use strict';
 
+  // Keep these lists in step with lib/categories.php
   const CATEGORY_LABELS = {
     lecture: 'Lecture Feedback',
     lab: 'Lab Equipment',
     revision: 'Revision Request',
+    assessment: 'Assessment & Deadlines',
+    online: 'Moodle & Online Learning',
+    timetable: 'Timetable & Rooms',
+    support: 'Support & Wellbeing',
+    general: 'General / Other',
   };
-  const CATEGORY_BADGES = {
-    lecture: 'text-bg-primary',
-    lab: 'text-bg-warning',
-    revision: 'text-bg-success',
-  };
+
+  // Topic tags, only for General / Other, in three groups for the form
+  const TAG_GROUPS = [
+    { name: 'Campus & facilities', tags: { library: 'Library', 'study-spaces': 'Study spaces', 'wifi-it': 'Wi-Fi & IT', printing: 'Printing', catering: 'Catering & food', accessibility: 'Accessibility', safety: 'Safety & security' } },
+    { name: 'Student life', tags: { clubs: 'Clubs & societies', union: "Students' Union", events: 'Events', travel: 'Travel & transport' } },
+    { name: 'Course & career', tags: { careers: 'Placements & careers', communication: 'Communication from staff', organisation: 'Course organisation', site: 'Feedback on this site' } },
+  ];
+  const TAG_LABELS = Object.assign({}, ...TAG_GROUPS.map((g) => g.tags));
   const STATUS_LABELS = { open: 'Open', planned: 'Planned', done: 'Done' };
 
   function el(tag, className, text) {
@@ -75,10 +84,7 @@
 
     // Badges row: category + optional module code + status
     const badges = el('div', 'd-flex flex-wrap gap-2 mb-3');
-    badges.append(
-      el('span', 'badge ' + (CATEGORY_BADGES[s.category] || 'text-bg-secondary'),
-        CATEGORY_LABELS[s.category] || s.category)
-    );
+    badges.append(el('span', 'badge cat-badge cat-' + s.category, CATEGORY_LABELS[s.category] || s.category));
     if (s.module_code) {
       badges.append(el('span', 'badge text-bg-light border', s.module_code));
     }
@@ -89,6 +95,14 @@
     badges.append(statusBadge);
 
     const message = el('p', 'card-text flex-grow-1 suggestion-message', s.message);
+
+    // Topic tags (General / Other only)
+    let tagRow = null;
+    if (Array.isArray(s.tags) && s.tags.length) {
+      tagRow = el('ul', 'tag-list list-unstyled d-flex flex-wrap gap-1 mb-2');
+      tagRow.setAttribute('aria-label', 'Topics');
+      s.tags.forEach((t) => tagRow.append(el('li', 'tag-badge', TAG_LABELS[t] || t)));
+    }
 
     // Footer: date + vote count + button
     const footer = el('div', 'd-flex align-items-center justify-content-between gap-2 mt-2');
@@ -110,11 +124,13 @@
     }
 
     footer.append(date, voteGroup);
-    body.append(badges, message, footer);
+    body.append(badges, message);
+    if (tagRow) body.append(tagRow);
+    body.append(footer);
     card.append(body);
     col.append(card);
     return col;
   }
 
-  window.UI = { showToast, showError, buildCard, setStatusBadge, CATEGORY_LABELS, STATUS_LABELS };
+  window.UI = { showToast, showError, buildCard, setStatusBadge, CATEGORY_LABELS, STATUS_LABELS, TAG_GROUPS, TAG_LABELS };
 })();

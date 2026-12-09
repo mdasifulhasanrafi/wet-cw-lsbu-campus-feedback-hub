@@ -47,6 +47,15 @@ check "catch the bot trap"          400 -X POST "${JSON[@]}" -d '{"category":"la
 check "block cross-site posts"      403 -X POST -H "Content-Type: application/json" -d '{"category":"lab","message":"No fetch header here"}' "$BASE/api/suggestions.php"
 check "reject short message"        400 -X POST "${JSON[@]}" -d '{"category":"lab","message":"short"}' "$BASE/api/suggestions.php"
 check "reject missing category"     400 -X POST "${JSON[@]}" -d '{"message":"No category given here"}' "$BASE/api/suggestions.php"
+# Categories and topic tags
+TAGGED="Tagged test suggestion $(date +%s)$RANDOM"
+TAGGED_NEW=$(curl -s -X POST "${JSON[@]}" -d "{\"category\":\"general\",\"message\":\"$TAGGED\",\"tags\":[\"library\",\"wifi-it\"]}" "$BASE/api/suggestions.php")
+if echo "$TAGGED_NEW" | grep -q '"tags":\["library","wifi-it"\]'; then echo "PASS  general suggestion with tags"; else echo "FAIL  general suggestion with tags ($TAGGED_NEW)"; failed=1; fi
+TAGGED_ID=$(echo "$TAGGED_NEW" | sed -n 's/.*"id":"\(s_[0-9a-f]*\)".*/\1/p')
+check "tags only for General"       400 -X POST "${JSON[@]}" -d '{"category":"lab","message":"Lab suggestion with a tag","tags":["library"]}' "$BASE/api/suggestions.php"
+check "reject unknown tag"          400 -X POST "${JSON[@]}" -d '{"category":"general","message":"Suggestion with a made-up tag","tags":["nonsense"]}' "$BASE/api/suggestions.php"
+check "reject more than 3 tags"     400 -X POST "${JSON[@]}" -d '{"category":"general","message":"Suggestion with four tags here","tags":["library","printing","events","travel"]}' "$BASE/api/suggestions.php"
+check "filter by a new category"    200 "$BASE/api/suggestions.php?category=assessment"
 check "reject bad module code"      400 -X POST "${JSON[@]}" -d '{"category":"lab","module_code":"wet101","message":"Bad module code test"}' "$BASE/api/suggestions.php"
 check "reject invalid JSON"         400 -X POST "${JSON[@]}" -d '{oops' "$BASE/api/suggestions.php"
 
@@ -80,7 +89,10 @@ if [ -n "$ADMIN_TEST_PASSWORD" ]; then
     else
         echo "PASS  hidden suggestion is off the public list"
     fi
+    check "dashboard: filter by tag"  200 "$BASE/api/admin.php?action=list&tag=library"
+    check "dashboard: unknown tag"    400 "$BASE/api/admin.php?action=list&tag=nonsense"
     check "delete the test suggestion" 200 -X POST "${JSON[@]}" -d "{\"id\":\"$NEW_ID\"}" "$BASE/api/admin.php?action=delete"
+    check "delete the tagged test"  200 -X POST "${JSON[@]}" -d "{\"id\":\"$TAGGED_ID\"}" "$BASE/api/admin.php?action=delete"
     check "staff logout"            200 -X POST "${JSON[@]}" "$BASE/api/admin.php?action=logout"
 else
     echo "SKIP  staff checks (set ADMIN_TEST_PASSWORD to run them)"

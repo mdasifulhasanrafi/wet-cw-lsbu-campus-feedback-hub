@@ -3,6 +3,39 @@
     "updated_at": "2026-12-08T12:00:00+00:00",
     "suggestions": [
         {
+            "id": "s_6755a1c2e9f43",
+            "category": "general",
+            "module_code": null,
+            "message": "More quiet study spaces with plug sockets in the library during exam weeks",
+            "tags": [
+                "library",
+                "study-spaces"
+            ],
+            "upvotes": 10,
+            "created_at": "2026-12-07T17:40:00+00:00",
+            "status": "open"
+        },
+        {
+            "id": "s_6755a1c2e9f42",
+            "category": "online",
+            "module_code": null,
+            "message": "Lecture recordings sometimes appear on Moodle a week late, please upload them sooner",
+            "tags": [],
+            "upvotes": 6,
+            "created_at": "2026-12-07T09:25:00+00:00",
+            "status": "open"
+        },
+        {
+            "id": "s_6755a1c2e9f41",
+            "category": "assessment",
+            "module_code": "CSI_5_WET",
+            "message": "Could CW2 and the database coursework deadlines be at least a week apart?",
+            "tags": [],
+            "upvotes": 8,
+            "created_at": "2026-12-06T13:10:00+00:00",
+            "status": "open"
+        },
+        {
             "id": "s_6755a1c2e9f3b",
             "category": "revision",
             "module_code": "CSI_5_WET",

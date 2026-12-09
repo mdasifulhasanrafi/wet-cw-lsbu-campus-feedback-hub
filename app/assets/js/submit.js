@@ -37,10 +37,11 @@
       form.reset();
       Validate.clearErrors(form);
       Validate.updateCounter(form);
+      Validate.updateTagState(form); // hide the tags again
       UI.showToast('Suggestion submitted. Thank you!');
 
       if (preview) {
-        preview.replaceChildren(UI.buildCard(created));
+        preview.replaceChildren(UI.buildCard(created, { withVote: false }));
         preview.closest('section').hidden = false;
       }
     } catch (err) {

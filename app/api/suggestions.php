@@ -1,8 +1,9 @@
 <?php
 /**
  * api/suggestions.php
- *   GET  ?category=lecture|lab|revision  &sort=top|new   → 200 [suggestions]
- *   POST {category, module_code?, message}               → 201 suggestion
+ *   GET  ?category=<any category key>  &sort=top|new     → 200 [suggestions]
+ *   POST {category, module_code?, message, tags?}        → 201 suggestion
+ *        tags: up to 3 topic tags, only for category "general" (see lib/categories.php)
  *
  * Hidden suggestions (spam removed by staff) are never listed here.
  * Posting is protected by: a rate limit (429), a hidden bot-trap field (400),
@@ -86,7 +87,7 @@ function handle_post(): void
     }
     $category = (string)$body['category'];
     if (!in_array($category, CATEGORIES, true)) {
-        json_error('category must be lecture, lab or revision', 400);
+        json_error('Please choose a category from the list', 400);
     }
 
     // message — required, tags stripped, 10–500 characters
@@ -111,11 +112,18 @@ function handle_post(): void
         }
     }
 
+    // tags: optional topic tags, only for General / Other
+    $tags = clean_tags($body['tags'] ?? null, $category);
+    if (is_string($tags)) {
+        json_error($tags, 400);
+    }
+
     $new = [
         'id'          => uniqid('s_'),     // set by the server only
         'category'    => $category,
         'module_code' => $module,
         'message'     => $message,
+        'tags'        => $tags,
         'upvotes'     => 0,
         'created_at'  => gmdate('c'),
         'status'      => 'open',

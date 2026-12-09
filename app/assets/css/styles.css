@@ -341,7 +341,7 @@ input:focus-visible {
 
 .bar-row {
   display: grid;
-  grid-template-columns: 9.5rem 1fr 2.5rem;
+  grid-template-columns: 12rem 1fr 2.5rem;
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 0.7rem;
@@ -361,9 +361,15 @@ input:focus-visible {
   border-radius: 999px;
   transition: width 0.3s ease;
 }
-.bar-lecture { background: var(--brand-light); }
-.bar-lab { background: var(--accent); }
-.bar-revision { background: #198754; }
+/* One colour per category, shared by card badges and dashboard bars */
+.cat-lecture, .bar-lecture { background: #1a4c9c; }
+.cat-lab, .bar-lab { background: #ffc72c; }
+.cat-revision, .bar-revision { background: #157347; }
+.cat-assessment, .bar-assessment { background: #7a2e8e; }
+.cat-online, .bar-online { background: #0b6e78; }
+.cat-timetable, .bar-timetable { background: #b4500f; }
+.cat-support, .bar-support { background: #a8235a; }
+.cat-general, .bar-general { background: #4b5563; }
 .bar-value {
   text-align: right;
   font-weight: 700;
@@ -405,7 +411,7 @@ input:focus-visible {
 
 @media (max-width: 575.98px) {
   .bar-row {
-    grid-template-columns: 7.5rem 1fr 2rem;
+    grid-template-columns: 8.5rem 1fr 2rem;
   }
 }
 
@@ -435,4 +441,84 @@ input:focus-visible {
 .status-chip strong {
   font-weight: 800;
   color: var(--brand);
+}
+
+/* Category badge on cards (colours above; white text passes WCAG AA, yellow uses dark text) */
+.cat-badge {
+  color: #fff;
+}
+.cat-badge.cat-lab {
+  color: #16213a;
+}
+
+/* Topic tags on cards and in the dashboard table */
+.tag-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid #c9d2e3;
+  background: #f4f6fb;
+  color: #33415c;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.tag-badge::before {
+  content: "#";
+  color: #8a96ad;
+  margin-right: 0.1rem;
+}
+
+/* Tag chips on the submit form */
+.tag-field {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem 0.5rem;
+  background: #fafbfd;
+}
+.tag-group {
+  margin-bottom: 0.75rem;
+}
+.tag-group-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--bs-secondary-color);
+  margin: 0 0 0.35rem;
+}
+.tag-chip {
+  --bs-btn-color: #33415c;
+  --bs-btn-border-color: #c9d2e3;
+  --bs-btn-bg: #fff;
+  --bs-btn-hover-bg: #eef2f9;
+  --bs-btn-hover-color: #16213a;
+  --bs-btn-hover-border-color: #9fb0cf;
+}
+.btn-check:checked + .tag-chip,
+.btn-check:checked + .tag-chip:hover {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.btn-check:checked + .tag-chip::before {
+  content: "\2713  ";
+}
+.btn-check:disabled + .tag-chip {
+  opacity: 0.45;
+}
+.btn-check:focus-visible + .tag-chip {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Dashboard: tag + status side by side */
+.filter-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.tag-filter-chip {
+  border: 0;
+  cursor: pointer;
+}
+.tag-filter-chip:hover {
+  background: #e2e8f3;
 }

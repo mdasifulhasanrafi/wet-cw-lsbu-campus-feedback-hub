@@ -55,11 +55,11 @@
     return request('suggestions.php?' + params.toString(), { method: 'GET' });
   }
 
-  function createSuggestion({ category, module_code, message, website }) {
+  function createSuggestion({ category, module_code, message, tags, website }) {
     return request('suggestions.php', {
       method: 'POST',
       // website is the hidden bot-trap field: always empty for real people
-      body: JSON.stringify({ category, module_code: module_code || null, message, website: website || '' }),
+      body: JSON.stringify({ category, module_code: module_code || null, message, tags: tags || [], website: website || '' }),
     });
   }
 
