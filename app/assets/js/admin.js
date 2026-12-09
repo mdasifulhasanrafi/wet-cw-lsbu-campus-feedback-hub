@@ -25,6 +25,7 @@
   const dateError = document.getElementById('date-error');
   const categorySelect = document.getElementById('filter-category');
   const statusSelect = document.getElementById('filter-status');
+  const tagSelect = document.getElementById('filter-tag');
   const periodLabel = document.getElementById('period-label');
   const exportLink = document.getElementById('export-link');
   const rows = document.getElementById('admin-rows');
@@ -35,7 +36,20 @@
   const confirmDelete = document.getElementById('confirm-delete');
   let pendingDelete = null;
 
-  const filters = { from: '', to: '', category: 'all', status: 'all', label: 'All time' };
+  const filters = { from: '', to: '', category: 'all', status: 'all', tag: 'all', label: 'All time' };
+
+  // Fill the tag filter from the shared tag list (ui.js)
+  UI.TAG_GROUPS.forEach((group) => {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = group.name;
+    Object.entries(group.tags).forEach(([value, label]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      optgroup.append(option);
+    });
+    tagSelect.append(optgroup);
+  });
 
   // ----- Talking to the server -----
 
@@ -70,7 +84,7 @@
   }
 
   function queryString() {
-    const params = new URLSearchParams({ category: filters.category, status: filters.status });
+    const params = new URLSearchParams({ category: filters.category, status: filters.status, tag: filters.tag });
     if (filters.from) params.set('from', filters.from);
     if (filters.to) params.set('to', filters.to);
     return params.toString();
@@ -225,6 +239,7 @@
 
   categorySelect.addEventListener('change', () => { filters.category = categorySelect.value; loadDashboard(); });
   statusSelect.addEventListener('change', () => { filters.status = statusSelect.value; loadDashboard(); });
+  tagSelect.addEventListener('change', () => { filters.tag = tagSelect.value; loadDashboard(); });
 
   // ----- Dashboard -----
 
@@ -242,6 +257,7 @@
       const extra = [];
       if (filters.category !== 'all') extra.push(categorySelect.selectedOptions[0].textContent);
       if (filters.status !== 'all') extra.push(STATUSES[filters.status]);
+      if (filters.tag !== 'all') extra.push('#' + UI.TAG_LABELS[filters.tag]);
       periodLabel.textContent = filters.label + (extra.length ? ' · ' + extra.join(' · ') : '') + ' · ' + data.stats.total + ' suggestion' + (data.stats.total === 1 ? '' : 's');
     } catch (err) {
       if (thisRequest !== latest) return;
@@ -292,6 +308,32 @@
       return chip;
     }));
 
+    // Most used topic tags (General / Other)
+    const tagSummary = document.getElementById('tag-summary');
+    const tagEntries = Object.entries(stats.byTag || {});
+    if (!tagEntries.length) {
+      const none = document.createElement('span');
+      none.className = 'text-body-secondary small';
+      none.textContent = 'No tagged suggestions in this view.';
+      tagSummary.replaceChildren(none);
+    } else {
+      tagSummary.replaceChildren(...tagEntries.slice(0, 6).map(([tag, count]) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'status-chip tag-filter-chip';
+        chip.title = 'Show only ' + (UI.TAG_LABELS[tag] || tag);
+        const n = document.createElement('strong');
+        n.textContent = count;
+        chip.append(document.createTextNode(UI.TAG_LABELS[tag] || tag), n);
+        chip.addEventListener('click', () => {
+          tagSelect.value = tag;
+          filters.tag = tag;
+          loadDashboard();
+        });
+        return chip;
+      }));
+    }
+
     const top = document.getElementById('top-list');
     if (!stats.top.length) {
       const li = document.createElement('li');
@@ -333,6 +375,17 @@
       const msg = document.createElement('td');
       msg.className = 'admin-message';
       msg.textContent = s.message;
+      if (Array.isArray(s.tags) && s.tags.length) {
+        const tagLine = document.createElement('span');
+        tagLine.className = 'd-flex flex-wrap gap-1 mt-1';
+        s.tags.forEach((t) => {
+          const badge = document.createElement('span');
+          badge.className = 'tag-badge';
+          badge.textContent = UI.TAG_LABELS[t] || t;
+          tagLine.append(badge);
+        });
+        msg.append(tagLine);
+      }
 
       const votes = document.createElement('td');
       votes.className = 'text-end';
