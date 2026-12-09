@@ -5,8 +5,8 @@
  *   GET  ?action=session                              → {loggedIn}
  *   POST ?action=login   {password}                   → {loggedIn: true}   (5 wrong tries = 15 min wait)
  *   POST ?action=logout                               → {loggedIn: false}
- *   GET  ?action=list    &from&to&category&status     → {items, stats}
- *   GET  ?action=export  &from&to&category&status     → CSV file download
+ *   GET  ?action=list    &from&to&category&status&tag → {items, stats}
+ *   GET  ?action=export  &from&to&category&status&tag → CSV file download
  *   POST ?action=delete  {id}                         → {id}
  *
  *   from / to are dates (YYYY-MM-DD, UK time), both optional, both inclusive.
@@ -22,7 +22,6 @@ require __DIR__ . '/../lib/security.php';
 const LOGIN_LIMIT = 5;
 const LOGIN_WINDOW = 15 * 60;
 const ADMIN_STATUSES = ['open', 'planned', 'done', 'hidden'];
-const CATEGORY_LABELS = ['lecture' => 'Lecture Feedback', 'lab' => 'Lab Equipment', 'revision' => 'Revision Request'];
 const UK = 'Europe/London';
 
 $method = require_method(['GET', 'POST']);
@@ -101,6 +100,7 @@ function read_filters(): array
     $to = trim((string)($_GET['to'] ?? ''));
     $category = trim((string)($_GET['category'] ?? 'all'));
     $status = trim((string)($_GET['status'] ?? 'all'));
+    $tag = trim((string)($_GET['tag'] ?? 'all'));
 
     foreach (['from' => $from, 'to' => $to] as $name => $date) {
         if ($date !== '' && !valid_date($date)) {
@@ -116,7 +116,10 @@ function read_filters(): array
     if ($status !== 'all' && !in_array($status, ADMIN_STATUSES, true)) {
         json_error('Unknown status', 400);
     }
-    return ['from' => $from, 'to' => $to, 'category' => $category, 'status' => $status];
+    if ($tag !== 'all' && !array_key_exists($tag, TAG_LABELS)) {
+        json_error('Unknown tag', 400);
+    }
+    return ['from' => $from, 'to' => $to, 'category' => $category, 'status' => $status, 'tag' => $tag];
 }
 
 function valid_date(string $date): bool
@@ -141,6 +144,7 @@ function filter_items(array $items, array $f): array
         if ($f['to'] !== '' && $day > $f['to']) return false;
         if ($f['category'] !== 'all' && $s['category'] !== $f['category']) return false;
         if ($f['status'] !== 'all' && ($s['status'] ?? 'open') !== $f['status']) return false;
+        if ($f['tag'] !== 'all' && !in_array($f['tag'], $s['tags'] ?? [], true)) return false;
         return true;
     }));
 }
@@ -150,8 +154,12 @@ function make_stats(array $items): array
 {
     $byCategory = array_fill_keys(CATEGORIES, 0);
     $byStatus = array_fill_keys(ADMIN_STATUSES, 0);
+    $byTag = [];
     $votes = 0;
     foreach ($items as $s) {
+        foreach ($s['tags'] ?? [] as $t) {
+            $byTag[$t] = ($byTag[$t] ?? 0) + 1;
+        }
         $byCategory[$s['category']] = ($byCategory[$s['category']] ?? 0) + 1;
         $byStatus[$s['status'] ?? 'open'] = ($byStatus[$s['status'] ?? 'open'] ?? 0) + 1;
         $votes += (int)$s['upvotes'];
@@ -163,6 +171,7 @@ function make_stats(array $items): array
         'votes' => $votes,
         'byCategory' => $byCategory,
         'byStatus' => $byStatus,
+        'byTag' => (function () use ($byTag) { arsort($byTag); return $byTag; })(),
         'top' => array_slice(array_map(fn($s) => ['id' => $s['id'], 'message' => $s['message'], 'upvotes' => $s['upvotes']], $top), 0, 5),
     ];
 }
@@ -183,13 +192,14 @@ function send_csv(array $items, array $f): void
     header('Cache-Control: no-store');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF"); // tells Excel the file is UTF-8
-    fputcsv($out, ['Date (UK)', 'Time (UK)', 'Category', 'Module code', 'Suggestion', 'Upvotes', 'Status', 'ID'], ',', '"', '');
+    fputcsv($out, ['Date (UK)', 'Time (UK)', 'Category', 'Tags', 'Module code', 'Suggestion', 'Upvotes', 'Status', 'ID'], ',', '"', '');
     foreach ($items as $s) {
         $when = (new DateTimeImmutable($s['created_at']))->setTimezone(new DateTimeZone(UK));
         fputcsv($out, [
             $when->format('Y-m-d'),
             $when->format('H:i'),
             CATEGORY_LABELS[$s['category']] ?? $s['category'],
+            implode('; ', array_map(fn($t) => TAG_LABELS[$t] ?? $t, $s['tags'] ?? [])),
             $s['module_code'] ?? '',
             safe_cell($s['message']),
             (int)$s['upvotes'],
