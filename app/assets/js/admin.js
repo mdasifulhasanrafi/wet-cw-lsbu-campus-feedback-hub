@@ -281,6 +281,17 @@
       return row;
     }));
 
+    // Status chips: Open 4 · Planned 1 · Done 1 · Hidden 0
+    const summary = document.getElementById('status-summary');
+    summary.replaceChildren(...Object.keys(STATUSES).map((key) => {
+      const chip = document.createElement('span');
+      chip.className = 'status-chip';
+      const count = document.createElement('strong');
+      count.textContent = stats.byStatus[key] || 0;
+      chip.append(document.createTextNode(STATUSES[key]), count);
+      return chip;
+    }));
+
     const top = document.getElementById('top-list');
     if (!stats.top.length) {
       const li = document.createElement('li');
