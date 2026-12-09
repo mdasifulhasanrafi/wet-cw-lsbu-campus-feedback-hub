@@ -26,10 +26,13 @@ jobs:
         run: npx --yes ajv-cli@5 validate -s app/schema/suggestions.schema.json -d app/data/suggestions.json --spec=draft7
 
       - name: Check the HTML pages
-        run: npx --yes html-validate@8 app/index.html app/submit.html app/about.html
+        run: npx --yes html-validate@8 app/index.html app/submit.html app/about.html app/admin.html
 
       - name: Start the app and run test.sh
         run: |
+          # A throwaway staff password just for this test run (the real one is never in the code)
+          export ADMIN_TEST_PASSWORD="ci-$RANDOM-$RANDOM"
+          export ADMIN_PASSWORD_HASH=$(php -r 'echo password_hash(getenv("ADMIN_TEST_PASSWORD"), PASSWORD_DEFAULT);')
           php -S localhost:8000 -t app > server.log 2>&1 &
           sleep 2
           bash test.sh http://localhost:8000

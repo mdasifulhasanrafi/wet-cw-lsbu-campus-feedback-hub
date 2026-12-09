@@ -25,7 +25,7 @@
           "message": { "type": "string", "minLength": 10, "maxLength": 500 },
           "upvotes": { "type": "integer", "minimum": 0 },
           "created_at": { "type": "string" },
-          "status": { "enum": ["open", "planned", "done"] }
+          "status": { "enum": ["open", "planned", "done", "hidden"] }
         }
       }
     }

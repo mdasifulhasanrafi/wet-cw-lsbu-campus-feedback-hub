@@ -3,16 +3,23 @@
  * api/suggestions.php
  *   GET  ?category=lecture|lab|revision  &sort=top|new   → 200 [suggestions]
  *   POST {category, module_code?, message}               → 201 suggestion
+ *
+ * Hidden suggestions (spam removed by staff) are never listed here.
+ * Posting is protected by: a rate limit (429), a hidden bot-trap field (400),
+ * an abusive-word filter (422) and a duplicate check (409).
  */
 
 declare(strict_types=1);
 
 require __DIR__ . '/../lib/response.php';
 require __DIR__ . '/../lib/storage.php';
+require __DIR__ . '/../lib/security.php';
 
 const MSG_MIN = 10;
 const MSG_MAX = 500;
 const MODULE_PATTERN = '/^[A-Z]{3}_\d_[A-Z]{2,5}$/';
+const POST_LIMIT = 10;          // suggestions per connection...
+const POST_WINDOW = 10 * 60;    // ...per 10 minutes
 
 $method = require_method(['GET', 'POST']);
 
@@ -39,7 +46,8 @@ function handle_get(): void
         json_error('Unknown sort order', 400);
     }
 
-    $items = read_all();
+    // Staff-hidden suggestions are not shown to the public
+    $items = array_values(array_filter(read_all(), fn($s) => ($s['status'] ?? 'open') !== 'hidden'));
 
     if ($category !== '' && $category !== 'all') {
         $items = array_values(array_filter($items, fn($s) => ($s['category'] ?? '') === $category));
@@ -57,7 +65,20 @@ function handle_get(): void
 
 function handle_post(): void
 {
+    require_fetch_header();
+
+    // Too many suggestions from this connection recently?
+    if (rate_limited('post', POST_LIMIT, POST_WINDOW)) {
+        header('Retry-After: ' . POST_WINDOW);
+        json_error('You have posted a lot of suggestions. Please wait a few minutes and try again.', 429);
+    }
+
     $body = read_json_body();
+
+    // Bot trap: "website" is a hidden field people never see, so only bots fill it in
+    if (isset($body['website']) && !empty(trim((string)$body['website']))) {
+        json_error('Your suggestion could not be accepted.', 400);
+    }
 
     // category — required, must be one of the allowed values
     if (!isset($body['category']) || empty($body['category'])) {
@@ -76,6 +97,9 @@ function handle_post(): void
     $len = text_length($message);
     if ($len < MSG_MIN || $len > MSG_MAX) {
         json_error('message must be between ' . MSG_MIN . ' and ' . MSG_MAX . ' characters', 400);
+    }
+    if (contains_blocked_words($message)) {
+        json_error('Please keep it respectful: your suggestion contains a word that is not allowed.', 422);
     }
 
     // module_code — optional, uppercased, must match pattern
@@ -97,9 +121,22 @@ function handle_post(): void
         'status'      => 'open',
     ];
 
-    update_locked(function (array &$store) use ($new) {
+    // Inside the lock: refuse an exact repeat of a suggestion that is already on the board
+    $key = normalise_message($message);
+    $added = update_locked(function (array &$store) use ($new, $key) {
+        foreach ($store['suggestions'] as $s) {
+            if (($s['status'] ?? 'open') !== 'hidden' && normalise_message($s['message']) === $key) {
+                return false;
+            }
+        }
         array_unshift($store['suggestions'], $new);
+        return true;
     });
 
+    if (!$added) {
+        json_error('This suggestion is already on the Wishlist. Please upvote it instead.', 409);
+    }
+
+    record_hit('post', POST_WINDOW);
     json_ok($new, 201);
 }

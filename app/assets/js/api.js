@@ -7,7 +7,7 @@
  *   const list = await Api.getSuggestions({ category: 'lab', sort: 'top' });
  *   const created = await Api.createSuggestion({ category, module_code, message });
  *   const { id, upvotes } = await Api.upvote(id);
- *   const { id, status } = await Api.setStatus(id, 'planned');
+ *   const { id, status } = await Api.setStatus(id, 'planned');   (staff only)
  */
 (function () {
   'use strict';
@@ -18,7 +18,8 @@
     let response;
     try {
       response = await fetch(BASE + path, {
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        // X-Requested-With proves the request came from this site's own JavaScript (blocks CSRF)
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'fetch' },
         ...options,
       });
     } catch (networkError) {
@@ -54,10 +55,11 @@
     return request('suggestions.php?' + params.toString(), { method: 'GET' });
   }
 
-  function createSuggestion({ category, module_code, message }) {
+  function createSuggestion({ category, module_code, message, website }) {
     return request('suggestions.php', {
       method: 'POST',
-      body: JSON.stringify({ category, module_code: module_code || null, message }),
+      // website is the hidden bot-trap field: always empty for real people
+      body: JSON.stringify({ category, module_code: module_code || null, message, website: website || '' }),
     });
   }
 
