@@ -13,7 +13,7 @@
  * DATA_FILE as our app, so leaving it in place could have damaged the suggestions.)
  */
 
-$action = $_GET['action'] ?? '';
+$action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
 
 if ($action === 'upvote') {
     require __DIR__ . '/api/upvote.php';

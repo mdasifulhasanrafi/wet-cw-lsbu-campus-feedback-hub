@@ -37,8 +37,8 @@ try {
 
 function handle_get(): void
 {
-    $category = isset($_GET['category']) ? trim((string)$_GET['category']) : '';
-    $sort     = isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'new';
+    $category = isset($_GET['category']) && is_string($_GET['category']) ? trim($_GET['category']) : (isset($_GET['category']) ? '?' : '');
+    $sort     = isset($_GET['sort']) && is_string($_GET['sort']) ? trim($_GET['sort']) : (isset($_GET['sort']) ? '?' : 'new');
 
     if ($category !== '' && $category !== 'all' && !in_array($category, CATEGORIES, true)) {
         json_error('Unknown category', 400);
@@ -77,7 +77,7 @@ function handle_post(): void
     $body = read_json_body();
 
     // Bot trap: "website" is a hidden field people never see, so only bots fill it in
-    if (isset($body['website']) && !empty(trim((string)$body['website']))) {
+    if (isset($body['website']) && (!is_string($body['website']) || !empty(trim($body['website'])))) {
         json_error('Your suggestion could not be accepted.', 400);
     }
 
@@ -85,7 +85,10 @@ function handle_post(): void
     if (!isset($body['category']) || empty($body['category'])) {
         json_error('category is required', 400);
     }
-    $category = (string)$body['category'];
+    if (!is_string($body['category'])) {
+        json_error('Please choose a category from the list', 400);
+    }
+    $category = $body['category'];
     if (!in_array($category, CATEGORIES, true)) {
         json_error('Please choose a category from the list', 400);
     }
@@ -105,8 +108,11 @@ function handle_post(): void
 
     // module_code — optional, uppercased, must match pattern
     $module = null;
-    if (isset($body['module_code']) && !empty(trim((string)$body['module_code']))) {
-        $module = strtoupper(trim((string)$body['module_code']));
+    if (isset($body['module_code']) && !is_string($body['module_code'])) {
+        json_error('module_code must look like CSI_5_WET', 400);
+    }
+    if (isset($body['module_code']) && !empty(trim($body['module_code']))) {
+        $module = strtoupper(trim($body['module_code']));
         if (!preg_match(MODULE_PATTERN, $module)) {
             json_error('module_code must look like CSI_5_WET', 400);
         }

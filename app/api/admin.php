@@ -25,7 +25,7 @@ const ADMIN_STATUSES = ['open', 'planned', 'done', 'hidden'];
 const UK = 'Europe/London';
 
 $method = require_method(['GET', 'POST']);
-$action = $_GET['action'] ?? '';
+$action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
 
 try {
     if ($method === 'GET' && $action === 'session') {
@@ -39,7 +39,7 @@ try {
             json_error('Too many wrong passwords. Please wait 15 minutes.', 429);
         }
         $body = read_json_body();
-        $password = isset($body['password']) ? (string)$body['password'] : '';
+        $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
         if (empty($password) || !check_admin_password($password)) {
             record_hit('login', LOGIN_WINDOW);
             json_error('Wrong password', 401);
@@ -93,14 +93,23 @@ try {
 
 // ----- Helpers -----
 
+// A text value from the address bar. Arrays (e.g. ?tag[]=x) become '?', which the checks reject.
+function query_text(string $name, string $default): string
+{
+    if (!isset($_GET[$name])) {
+        return $default;
+    }
+    return is_string($_GET[$name]) ? trim($_GET[$name]) : '?';
+}
+
 // Read and check the filters from the address. Sends 400 if any is wrong.
 function read_filters(): array
 {
-    $from = trim((string)($_GET['from'] ?? ''));
-    $to = trim((string)($_GET['to'] ?? ''));
-    $category = trim((string)($_GET['category'] ?? 'all'));
-    $status = trim((string)($_GET['status'] ?? 'all'));
-    $tag = trim((string)($_GET['tag'] ?? 'all'));
+    $from = query_text('from', '');
+    $to = query_text('to', '');
+    $category = query_text('category', 'all');
+    $status = query_text('status', 'all');
+    $tag = query_text('tag', 'all');
 
     foreach (['from' => $from, 'to' => $to] as $name => $date) {
         if ($date !== '' && !valid_date($date)) {
