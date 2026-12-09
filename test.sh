@@ -61,6 +61,13 @@ BIG=$(head -c 20000 /dev/zero | tr '\0' 'a')
 check "refuse a huge request (413)" 413 -X POST "${JSON[@]}" -d "{\"category\":\"lab\",\"message\":\"$BIG\"}" "$BASE/api/suggestions.php"
 if curl -s -D - -o /dev/null "$BASE/api/suggestions.php" | grep -qi "content-security-policy"; then echo "PASS  API sends a security policy"; else echo "FAIL  API sends a security policy"; failed=1; fi
 if curl -s "$BASE/" | grep -q 'http-equiv="Content-Security-Policy"'; then echo "PASS  pages carry a security policy"; else echo "FAIL  pages carry a security policy"; failed=1; fi
+check "block spaced-out abusive word" 422 -X POST "${JSON[@]}" -d '{"category":"lab","message":"this lab is s h i t honestly"}' "$BASE/api/suggestions.php"
+check "block look-alike letters"    422 -X POST "${JSON[@]}" -d '{"category":"lab","message":"this lab is \u0455h\u0456t honestly"}' "$BASE/api/suggestions.php"
+SAFE_WORDS=$(curl -s -X POST "${JSON[@]}" -d "{\"category\":\"timetable\",\"message\":\"Scunthorpe campus bus test $(date +%s)$RANDOM\"}" "$BASE/api/suggestions.php")
+if echo "$SAFE_WORDS" | grep -q '"ok":true'; then echo "PASS  no false alarm (Scunthorpe)"; else echo "FAIL  no false alarm (Scunthorpe) ($SAFE_WORDS)"; failed=1; fi
+SAFE_ID=$(echo "$SAFE_WORDS" | sed -n 's/.*"id":"\(s_[0-9a-f]*\)".*/\1/p')
+check "tags as an object refused"   400 -X POST "${JSON[@]}" -d '{"category":"general","message":"Tags sent as an object here","tags":{"a":"library"}}' "$BASE/api/suggestions.php"
+check "array cookie doesn't crash"  401 -H "Cookie: fb_admin[]=x" "$BASE/api/admin.php?action=list"
 check "reject invalid JSON"         400 -X POST "${JSON[@]}" -d '{oops' "$BASE/api/suggestions.php"
 
 # POST: upvote
@@ -96,8 +103,10 @@ if [ -n "$ADMIN_TEST_PASSWORD" ]; then
     check "dashboard: filter by tag"  200 "$BASE/api/admin.php?action=list&tag=library"
     check "dashboard: unknown tag"    400 "$BASE/api/admin.php?action=list&tag=nonsense"
     check "delete the test suggestion" 200 -X POST "${JSON[@]}" -d "{\"id\":\"$NEW_ID\"}" "$BASE/api/admin.php?action=delete"
+    check "delete the Scunthorpe test" 200 -X POST "${JSON[@]}" -d "{\"id\":\"$SAFE_ID\"}" "$BASE/api/admin.php?action=delete"
     check "delete the tagged test"  200 -X POST "${JSON[@]}" -d "{\"id\":\"$TAGGED_ID\"}" "$BASE/api/admin.php?action=delete"
     check "staff logout"            200 -X POST "${JSON[@]}" "$BASE/api/admin.php?action=logout"
+    check "cookie is dead after logout" 401 "$BASE/api/admin.php?action=list"
 else
     echo "SKIP  staff checks (set ADMIN_TEST_PASSWORD to run them)"
 fi
