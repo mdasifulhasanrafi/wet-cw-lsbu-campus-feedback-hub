@@ -24,7 +24,8 @@
 
   function matchesSearch(s) {
     if (!state.search) return true;
-    const text = (s.message + ' ' + (s.module_code || '')).toLowerCase();
+    const tagText = (s.tags || []).map((t) => UI.TAG_LABELS[t] || t).join(' ');
+    const text = (s.message + ' ' + (s.module_code || '') + ' ' + tagText).toLowerCase();
     return text.includes(state.search);
   }
 
