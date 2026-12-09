@@ -53,8 +53,8 @@ function clean_tags($tags, string $category)
     if ($tags === null || $tags === []) {
         return [];
     }
-    if (!is_array($tags)) {
-        return 'tags must be a list';
+    if (!is_array($tags) || array_values($tags) !== $tags) {
+        return 'tags must be a list'; // a JSON object like {"a": "library"} is refused too
     }
     if ($category !== TAG_CATEGORY) {
         return 'Tags can only be added to General / Other suggestions';
