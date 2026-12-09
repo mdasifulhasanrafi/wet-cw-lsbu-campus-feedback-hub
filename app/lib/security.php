@@ -55,10 +55,30 @@ function check_admin_password(string $password): bool
     return password_verify($password, $hash);
 }
 
-// Cookie value = expiry time + a signature only the server can make, so it can't be forged.
-function admin_signature(string $expires): string
+// Cookie value = expiry . issued-at (milliseconds) . signature.
+// Only the server can make the signature, so the cookie can't be forged or edited.
+function admin_signature(string $expires, string $issued): string
 {
-    return hash_hmac('sha256', 'admin|' . $expires, app_secret());
+    return hash_hmac('sha256', 'admin|' . $expires . '|' . $issued, app_secret());
+}
+
+// Logging out records the time here. Any login cookie issued before it stops working,
+// so a copied cookie is useless after logout. (One shared staff password, so this
+// logs out every staff browser: fine for this project.)
+function logout_file(): string
+{
+    return dirname(DATA_FILE) . '/staff-logout.txt';
+}
+
+function last_logout_ms(): int
+{
+    $raw = @file_get_contents(logout_file());
+    return ($raw !== false && ctype_digit(trim($raw))) ? (int)trim($raw) : 0;
+}
+
+function now_ms(): string
+{
+    return (string)(int)floor(microtime(true) * 1000);
 }
 
 function is_https(): bool
@@ -70,7 +90,8 @@ function is_https(): bool
 function set_admin_cookie(): void
 {
     $expires = (string)(time() + ADMIN_SESSION_SECONDS);
-    setcookie(ADMIN_COOKIE, $expires . '.' . admin_signature($expires), [
+    $issued = now_ms();
+    setcookie(ADMIN_COOKIE, $expires . '.' . $issued . '.' . admin_signature($expires, $issued), [
         'expires' => (int)$expires,
         'path' => '/',
         'httponly' => true,      // JavaScript can't read it
@@ -81,17 +102,25 @@ function set_admin_cookie(): void
 
 function clear_admin_cookie(): void
 {
+    @file_put_contents(logout_file(), now_ms(), LOCK_EX); // revoke every cookie issued so far
     setcookie(ADMIN_COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict']);
 }
 
 function is_admin(): bool
 {
     $cookie = $_COOKIE[ADMIN_COOKIE] ?? '';
-    $parts = explode('.', $cookie, 2);
-    if (count($parts) !== 2 || !ctype_digit($parts[0]) || (int)$parts[0] < time()) {
+    if (!is_string($cookie)) {
+        return false; // e.g. fb_admin[]=x arrives as an array
+    }
+    $parts = explode('.', $cookie);
+    if (count($parts) !== 3 || !ctype_digit($parts[0]) || !ctype_digit($parts[1])) {
         return false;
     }
-    return hash_equals(admin_signature($parts[0]), $parts[1]);
+    [$expires, $issued, $signature] = $parts;
+    if ((int)$expires < time() || (int)$issued <= last_logout_ms()) {
+        return false; // expired, or issued before the last logout
+    }
+    return hash_equals(admin_signature($expires, $issued), $signature);
 }
 
 function require_admin(): void
@@ -114,12 +143,28 @@ function require_fetch_header(): void
 // Remembers when each connection last posted, voted or failed to log in.
 // Addresses are scrambled with the secret key, so the file never holds a real IP address,
 // and nothing here is linked to what anyone wrote: suggestions stay anonymous.
+// Which address to count. Behind the host's proxy, the real visitor is the LAST entry the
+// proxy appended to X-Forwarded-For; anything earlier in that header was typed by the
+// visitor and can't be trusted. Because a visitor could still fake the header when there is
+// no proxy, every limit below ALSO has a site-wide cap that faking addresses can't dodge.
 function client_key(): string
 {
     $forwarded = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
-    $ip = $forwarded !== '' ? trim(explode(',', $forwarded)[0]) : ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-    return substr(hash_hmac('sha256', $ip, app_secret()), 0, 24);
+    if (is_string($forwarded) && $forwarded !== '') {
+        $hops = array_map('trim', explode(',', $forwarded));
+        $ip = end($hops);
+    } else {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    }
+    return substr(hash_hmac('sha256', (string)$ip, app_secret()), 0, 24);
 }
+
+// Site-wide caps per time window, shared by everyone (on top of the per-connection limits).
+const GLOBAL_LIMITS = [
+    'post'  => 40,   // new suggestions per 10 minutes, whole site
+    'vote'  => 600,  // votes per 10 minutes, whole site
+    'login' => 20,   // wrong staff passwords per 15 minutes, whole site
+];
 
 function ratelimit_file(): string
 {
@@ -164,8 +209,10 @@ function recent_hits(array &$data, string $bucket, string $key, int $window): in
 function rate_limited(string $bucket, int $max, int $window): bool
 {
     $key = client_key();
-    return (bool)with_ratelimit_file(function (array &$data) use ($bucket, $key, $max, $window) {
-        return recent_hits($data, $bucket, $key, $window) >= $max;
+    $globalMax = GLOBAL_LIMITS[$bucket] ?? PHP_INT_MAX;
+    return (bool)with_ratelimit_file(function (array &$data) use ($bucket, $key, $max, $window, $globalMax) {
+        return recent_hits($data, $bucket, $key, $window) >= $max
+            || recent_hits($data, $bucket, '*all*', $window) >= $globalMax;
     });
 }
 
@@ -174,7 +221,9 @@ function record_hit(string $bucket, int $window): void
     $key = client_key();
     with_ratelimit_file(function (array &$data) use ($bucket, $key, $window) {
         recent_hits($data, $bucket, $key, $window);
+        recent_hits($data, $bucket, '*all*', $window);
         $data[$bucket][$key][] = time();
+        $data[$bucket]['*all*'][] = time();
     });
 }
 
@@ -186,20 +235,60 @@ const BLOCKED_WORDS = [
     'piss', 'pissed', 'slut', 'whore', 'motherfucker', 'retard', 'retarded', 'crap',
 ];
 
-// Lower-case and undo common tricks such as sh1t or $hit, so they are caught too.
+// Letters from other alphabets that look like English ones (Cyrillic, Greek, Latin variants).
+const LOOKALIKES = [
+    'а' => 'a', 'е' => 'e', 'ё' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x',
+    'ѕ' => 's', 'і' => 'i', 'ї' => 'i', 'ј' => 'j', 'һ' => 'h', 'ԁ' => 'd', 'к' => 'k', 'м' => 'm',
+    'т' => 't', 'в' => 'b', 'н' => 'h', 'г' => 'r', 'ɡ' => 'g', 'ı' => 'i', 'ℓ' => 'l',
+    'α' => 'a', 'ο' => 'o', 'ε' => 'e', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v', 'τ' => 't', 'υ' => 'u',
+    'ρ' => 'p', 'χ' => 'x',
+];
+// Digits and symbols used in place of letters.
+const LEET = ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i', '|' => 'i'];
+// Endings that turn a blocked word into another blocked word (shitty, fucker, fucking...).
+const BLOCKED_ENDINGS = '(?:s|es|y|ty|ted|ter|ters|ting|ing|in|ed|er|ers|head|heads|hole|holes)?';
+
+// Make text comparable: lower case, look-alike letters to English, no accents or
+// invisible characters, digits and symbols to letters, and runs of a letter squeezed to one.
 function normalise_for_filter(string $text): string
 {
-    $text = strtolower($text);
-    return strtr($text, ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i']);
+    $text = mb_strtolower($text, 'UTF-8');
+    $text = strtr($text, LOOKALIKES);
+    if (class_exists('Normalizer')) {
+        $text = Normalizer::normalize($text, Normalizer::FORM_D) ?: $text;
+    }
+    $text = preg_replace('/[\x{0300}-\x{036f}\x{200b}-\x{200f}\x{2060}\x{feff}\x{00ad}]/u', '', $text) ?? $text;
+    $text = strtr($text, LEET);
+    // s h i t / s.h.i.t / s-h-i-t: join single letters separated by spaces or punctuation
+    $text = preg_replace_callback('/\b[a-z](?:[\s.\-_*+~]+[a-z]\b){2,}/u', fn($m) => preg_replace('/[^a-z]/', '', $m[0]), $text) ?? $text;
+    // shiiiit -> shit
+    return preg_replace('/([a-z])\1+/', '$1', $text) ?? $text;
+}
+
+function squeeze(string $word): string
+{
+    return preg_replace('/([a-z])\1+/', '$1', $word) ?? $word;
 }
 
 function contains_blocked_words(string $text): bool
 {
     $clean = normalise_for_filter($text);
     foreach (BLOCKED_WORDS as $word) {
-        // Whole words only (plus plurals), so "Scunthorpe" or "class" are fine.
-        if (preg_match('/\b' . preg_quote($word, '/') . '(s|es)?\b/', $clean)) {
+        // Whole words only (plus endings like -s, -y, -er, -ing), so "Scunthorpe",
+        // "Dickens" or "class" are fine.
+        if (preg_match('/\b' . preg_quote(squeeze($word), '/') . BLOCKED_ENDINGS . '\b/', $clean)) {
             return true;
+        }
+    }
+    // f*ck, sh*t, c#nt: a word with a symbol standing in for letters
+    if (preg_match_all('/\b[a-z]*[*#%][a-z*#%]*\b|\b[a-z]+[*#%]+/u', mb_strtolower($text, 'UTF-8'), $masked)) {
+        foreach ($masked[0] as $token) {
+            $pattern = '/^' . str_replace(['\*', '\#', '\%'], '.', preg_quote(squeeze($token), '/')) . '$/';
+            foreach (BLOCKED_WORDS as $word) {
+                if (strlen($token) >= 3 && preg_match($pattern, squeeze($word))) {
+                    return true;
+                }
+            }
         }
     }
     return false;
