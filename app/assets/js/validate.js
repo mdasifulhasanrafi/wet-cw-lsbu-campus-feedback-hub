@@ -2,7 +2,7 @@
  * assets/js/validate.js — client-side validation rules. (M3)
  * The same rules are checked again on the server (api/suggestions.php).
  *
- *   Validate.readForm(form)        → { category, module_code, message, tags, website }
+ *   Validate.readForm(form)        → { category, audience, module_code, message, tags, website, anonymous }
  *   Validate.validateAll(values)   → { fieldName: 'error text', ... }  (empty = valid)
  *   Validate.showErrors(form, errs)
  *   Validate.clearErrors(form)
@@ -16,6 +16,7 @@
     MSG_MIN: 10,
     MSG_MAX: 500,
     CATEGORIES: ['lecture', 'lab', 'revision', 'assessment', 'online', 'timetable', 'support', 'general'],
+    AUDIENCES: ['module', 'course', 'it', 'library', 'support', 'estates', 'union', 'everyone'],
     TAG_CATEGORY: 'general', // topic tags are only for General / Other
     MAX_TAGS: 3,
     MODULE_PATTERN: /^[A-Z]{3}_\d_[A-Z]{2,5}$/,
@@ -24,10 +25,12 @@
   function readForm(form) {
     return {
       category: form.elements.category.value.trim(),
+      audience: form.elements.audience.value.trim(),
       module_code: form.elements.module_code.value.trim().toUpperCase(),
       message: form.elements.message.value.trim(),
       tags: chosenTags(form),
       website: form.elements.website ? form.elements.website.value : '',
+      anonymous: form.elements.anonymous ? form.elements.anonymous.checked : false,
     };
   }
 
@@ -42,6 +45,11 @@
       case 'category':
         if (!value) return 'Please choose a category.';
         if (!RULES.CATEGORIES.includes(value)) return 'Please choose a category from the list.';
+        return '';
+
+      case 'audience':
+        if (!value) return 'Please choose who this is for.';
+        if (!RULES.AUDIENCES.includes(value)) return 'Please choose who this is for from the list.';
         return '';
 
       case 'module_code':
@@ -69,7 +77,7 @@
 
   function validateAll(values) {
     const errors = {};
-    for (const name of ['category', 'module_code', 'message', 'tags']) {
+    for (const name of ['category', 'audience', 'module_code', 'message', 'tags']) {
       const msg = validateField(name, values[name]);
       if (msg) errors[name] = msg;
     }
@@ -96,7 +104,7 @@
   }
 
   function showErrors(form, errors) {
-    ['category', 'module_code', 'message'].forEach((name) => {
+    ['category', 'audience', 'module_code', 'message'].forEach((name) => {
       setFieldState(form, name, errors[name] || '');
     });
     const tagsError = document.getElementById('tags-error');
@@ -178,6 +186,7 @@
     const message = form.elements.message;
     const module = form.elements.module_code;
     const category = form.elements.category;
+    const audience = form.elements.audience;
 
     // Live character counter on every keystroke
     message.addEventListener('input', () => {
@@ -212,6 +221,9 @@
     category.addEventListener('change', () => {
       setFieldState(form, 'category', validateField('category', category.value));
       updateTagState(form); // show or hide the topic tags
+    });
+    audience.addEventListener('change', () => {
+      setFieldState(form, 'audience', validateField('audience', audience.value));
     });
 
     updateCounter(form);
