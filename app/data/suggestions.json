@@ -1,93 +1,212 @@
 {
-    "version": 1,
-    "updated_at": "2026-12-08T12:00:00+00:00",
-    "suggestions": [
+  "version": 2,
+  "updated_at": "2026-12-08T12:00:00+00:00",
+  "suggestions": [
+    {
+      "id": "s_6755a1c2e9f44",
+      "category": "timetable",
+      "module_code": null,
+      "message": "Could Friday labs finish by 5pm? Many of us travel home for the weekend.",
+      "tags": [],
+      "upvotes": 0,
+      "downvotes": 0,
+      "created_at": "2026-12-09T08:15:00+00:00",
+      "status": "pending",
+      "author": "student",
+      "audience": "estates",
+      "reports": 0,
+      "reply": null,
+      "comments": []
+    },
+    {
+      "id": "s_6755a1c2e9f43",
+      "category": "general",
+      "module_code": null,
+      "message": "More quiet study spaces with plug sockets in the library during exam weeks",
+      "tags": [
+        "library",
+        "study-spaces"
+      ],
+      "upvotes": 10,
+      "created_at": "2026-12-07T17:40:00+00:00",
+      "status": "open",
+      "author": "student",
+      "audience": "library",
+      "downvotes": 1,
+      "reports": 0,
+      "reply": null,
+      "comments": [
         {
-            "id": "s_6755a1c2e9f43",
-            "category": "general",
-            "module_code": null,
-            "message": "More quiet study spaces with plug sockets in the library during exam weeks",
-            "tags": [
-                "library",
-                "study-spaces"
-            ],
-            "upvotes": 10,
-            "created_at": "2026-12-07T17:40:00+00:00",
-            "status": "open"
+          "id": "c_6755a1c2ea001",
+          "author": "student",
+          "message": "Yes please, the fourth floor is always full by 10am.",
+          "created_at": "2026-12-07T18:10:00+00:00",
+          "status": "visible"
         },
         {
-            "id": "s_6755a1c2e9f42",
-            "category": "online",
-            "module_code": null,
-            "message": "Lecture recordings sometimes appear on Moodle a week late, please upload them sooner",
-            "tags": [],
-            "upvotes": 6,
-            "created_at": "2026-12-07T09:25:00+00:00",
-            "status": "open"
-        },
-        {
-            "id": "s_6755a1c2e9f41",
-            "category": "assessment",
-            "module_code": "CSI_5_WET",
-            "message": "Could CW2 and the database coursework deadlines be at least a week apart?",
-            "tags": [],
-            "upvotes": 8,
-            "created_at": "2026-12-06T13:10:00+00:00",
-            "status": "open"
-        },
-        {
-            "id": "s_6755a1c2e9f3b",
-            "category": "revision",
-            "module_code": "CSI_5_WET",
-            "message": "Extra revision session on fetch() and promises before the demo week",
-            "upvotes": 12,
-            "created_at": "2026-12-05T15:32:10+00:00",
-            "status": "open"
-        },
-        {
-            "id": "s_6755a1c2e9f3c",
-            "category": "lab",
-            "module_code": null,
-            "message": "Two monitors in lab K2-14 flicker constantly, it makes coding hard",
-            "upvotes": 7,
-            "created_at": "2026-12-04T10:15:00+00:00",
-            "status": "open"
-        },
-        {
-            "id": "s_6755a1c2e9f3d",
-            "category": "lecture",
-            "module_code": "CSI_5_WET",
-            "message": "Please upload lecture slides before the session so we can follow along",
-            "upvotes": 9,
-            "created_at": "2026-12-03T09:00:00+00:00",
-            "status": "planned"
-        },
-        {
-            "id": "s_6755a1c2e9f3e",
-            "category": "revision",
-            "module_code": "CSI_5_DBM",
-            "message": "A worked example of normalisation up to 3NF would really help",
-            "upvotes": 5,
-            "created_at": "2026-12-02T14:20:00+00:00",
-            "status": "open"
-        },
-        {
-            "id": "s_6755a1c2e9f3f",
-            "category": "lecture",
-            "module_code": null,
-            "message": "Short five-minute recap at the start of each lecture would be great",
-            "upvotes": 3,
-            "created_at": "2026-12-01T11:45:00+00:00",
-            "status": "open"
-        },
-        {
-            "id": "s_6755a1c2e9f40",
-            "category": "lab",
-            "module_code": "CSI_5_WET",
-            "message": "Install the PHP extension for VS Code on all lab machines",
-            "upvotes": 4,
-            "created_at": "2026-11-30T16:05:00+00:00",
-            "status": "done"
+          "id": "c_6755a1c2ea002",
+          "author": "rep",
+          "message": "Raised this at the staff-student meeting; library team are looking at it.",
+          "created_at": "2026-12-08T09:30:00+00:00",
+          "status": "visible"
         }
-    ]
+      ]
+    },
+    {
+      "id": "s_6755a1c2e9f42",
+      "category": "online",
+      "module_code": null,
+      "message": "Lecture recordings sometimes appear on Moodle a week late, please upload them sooner",
+      "tags": [],
+      "upvotes": 6,
+      "created_at": "2026-12-07T09:25:00+00:00",
+      "status": "open",
+      "author": "rep",
+      "audience": "module",
+      "downvotes": 0,
+      "reports": 0,
+      "reply": null,
+      "comments": []
+    },
+    {
+      "id": "s_6755a1c2e9f41",
+      "category": "assessment",
+      "module_code": "CSI_5_WET",
+      "message": "Could CW2 and the database coursework deadlines be at least a week apart?",
+      "tags": [],
+      "upvotes": 8,
+      "created_at": "2026-12-06T13:10:00+00:00",
+      "status": "open",
+      "author": "student",
+      "audience": "course",
+      "downvotes": 2,
+      "reports": 0,
+      "reply": null,
+      "comments": [
+        {
+          "id": "c_6755a1c2ea003",
+          "author": "student",
+          "message": "Agree, both landing in the same week is tough.",
+          "created_at": "2026-12-06T12:00:00+00:00",
+          "status": "visible"
+        }
+      ]
+    },
+    {
+      "id": "s_6755a1c2e9f3b",
+      "category": "revision",
+      "module_code": "CSI_5_WET",
+      "message": "Extra revision session on fetch() and promises before the demo week",
+      "upvotes": 12,
+      "created_at": "2026-12-05T15:32:10+00:00",
+      "status": "open",
+      "tags": [],
+      "author": "student",
+      "audience": "module",
+      "downvotes": 0,
+      "reports": 0,
+      "reply": {
+        "text": "Good idea: we will run an extra fetch() and promises session in the Week 10 lab.",
+        "role": "lecturer",
+        "at": "2026-12-06T10:00:00+00:00"
+      },
+      "comments": []
+    },
+    {
+      "id": "s_6755a1c2e9f3c",
+      "category": "lab",
+      "module_code": null,
+      "message": "Two monitors in lab K2-14 flicker constantly, it makes coding hard",
+      "upvotes": 7,
+      "created_at": "2026-12-04T10:15:00+00:00",
+      "status": "open",
+      "tags": [],
+      "author": "student",
+      "audience": "it",
+      "downvotes": 0,
+      "reports": 1,
+      "reply": null,
+      "comments": []
+    },
+    {
+      "id": "s_6755a1c2e9f3d",
+      "category": "lecture",
+      "module_code": "CSI_5_WET",
+      "message": "Please upload lecture slides before the session so we can follow along",
+      "upvotes": 9,
+      "created_at": "2026-12-03T09:00:00+00:00",
+      "status": "planned",
+      "tags": [],
+      "author": "student",
+      "audience": "module",
+      "downvotes": 0,
+      "reports": 0,
+      "reply": {
+        "text": "Slides will go on Moodle by 9am on the day of each lecture from next week.",
+        "role": "lecturer",
+        "at": "2026-12-04T16:00:00+00:00"
+      },
+      "comments": []
+    },
+    {
+      "id": "s_6755a1c2e9f3e",
+      "category": "revision",
+      "module_code": "CSI_5_DBM",
+      "message": "A worked example of normalisation up to 3NF would really help",
+      "upvotes": 5,
+      "created_at": "2026-12-02T14:20:00+00:00",
+      "status": "open",
+      "tags": [],
+      "author": "student",
+      "audience": "module",
+      "downvotes": 0,
+      "reports": 0,
+      "reply": null,
+      "comments": [
+        {
+          "id": "c_6755a1c2ea004",
+          "author": "student",
+          "message": "A worksheet with answers would help too.",
+          "created_at": "2026-12-09T09:00:00+00:00",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "s_6755a1c2e9f3f",
+      "category": "lecture",
+      "module_code": null,
+      "message": "Would a short five-minute recap at the start of each lecture help? Upvote if yes.",
+      "upvotes": 3,
+      "created_at": "2026-12-01T11:45:00+00:00",
+      "status": "open",
+      "tags": [],
+      "author": "lecturer",
+      "audience": "everyone",
+      "downvotes": 0,
+      "reports": 0,
+      "reply": null,
+      "comments": []
+    },
+    {
+      "id": "s_6755a1c2e9f40",
+      "category": "lab",
+      "module_code": "CSI_5_WET",
+      "message": "Install the PHP extension for VS Code on all lab machines",
+      "upvotes": 4,
+      "created_at": "2026-11-30T16:05:00+00:00",
+      "status": "done",
+      "tags": [],
+      "author": "student",
+      "audience": "it",
+      "downvotes": 0,
+      "reports": 0,
+      "reply": {
+        "text": "Installed on every machine in K2 and K3. Thanks for flagging it.",
+        "role": "staff",
+        "at": "2026-12-03T11:00:00+00:00"
+      },
+      "comments": []
+    }
+  ]
 }
