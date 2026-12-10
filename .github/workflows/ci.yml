@@ -30,9 +30,16 @@ jobs:
 
       - name: Start the app and run test.sh
         run: |
-          # A throwaway staff password just for this test run (the real one is never in the code)
+          # Fresh random passwords and class code for every run, so the tests never rely on the demo ones
           export ADMIN_TEST_PASSWORD="ci-$RANDOM-$RANDOM"
-          export ADMIN_PASSWORD_HASH=$(php -r 'echo password_hash(getenv("ADMIN_TEST_PASSWORD"), PASSWORD_DEFAULT);')
+          export LECTURER_TEST_PASSWORD="ci-$RANDOM-$RANDOM"
+          export REP_TEST_PASSWORD="ci-$RANDOM-$RANDOM"
+          export CLASS_TEST_CODE="ci-$RANDOM-$RANDOM"
+          hash() { php -r 'echo password_hash($argv[1], PASSWORD_DEFAULT);' "$1"; }
+          export ADMIN_PASSWORD_HASH=$(hash "$ADMIN_TEST_PASSWORD")
+          export LECTURER_PASSWORD_HASH=$(hash "$LECTURER_TEST_PASSWORD")
+          export REP_PASSWORD_HASH=$(hash "$REP_TEST_PASSWORD")
+          export CLASS_CODE_HASH=$(hash "$CLASS_TEST_CODE")
           php -S localhost:8000 -t app > server.log 2>&1 &
           sleep 2
           bash test.sh http://localhost:8000
