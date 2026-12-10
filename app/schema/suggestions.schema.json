@@ -72,6 +72,7 @@
           },
           "status": {
             "enum": [
+              "pending",
               "open",
               "planned",
               "done",
@@ -100,6 +101,151 @@
                 "organisation",
                 "site"
               ]
+            }
+          },
+          "author": {
+            "enum": [
+              "student",
+              "rep",
+              "lecturer",
+              "staff"
+            ]
+          },
+          "audience": {
+            "enum": [
+              "module",
+              "course",
+              "it",
+              "library",
+              "support",
+              "estates",
+              "union",
+              "everyone"
+            ]
+          },
+          "downvotes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "text",
+                  "role",
+                  "at"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 500
+                  },
+                  "role": {
+                    "enum": [
+                      "lecturer",
+                      "staff"
+                    ]
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "comments": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "author",
+                "message",
+                "created_at",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^c_[0-9a-f]+$"
+                },
+                "author": {
+                  "enum": [
+                    "student",
+                    "rep",
+                    "lecturer",
+                    "staff"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 300
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "pending",
+                    "visible",
+                    "hidden"
+                  ]
+                }
+              }
+            }
+          },
+          "voters": {
+            "anyOf": [
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[0-9a-f]{16}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "d",
+                    "t"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "d": {
+                      "enum": [
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "t": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "reporters": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
             }
           }
         }
