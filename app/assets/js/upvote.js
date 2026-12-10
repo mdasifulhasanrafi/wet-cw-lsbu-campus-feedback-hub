@@ -1,74 +1,93 @@
-<?php
 /**
- * api/upvote.php — +1 upvote (and −1 downvote)
- *   POST {id}                     → 200 {id, upvotes, downvotes, my_vote}   (+1 upvote, as in the brief)
- *   POST {id, direction: "down"}  → 200 {id, upvotes, downvotes, my_vote}   (−1 downvote)
- *
- *   Only class members (class code) and signed-in roles can vote (401, code "class_code").
- *   One vote per suggestion per voter, checked on the server (409 if already voted),
- *   so clearing the browser doesn't give a second vote.
- *   400 missing id or bad direction · 404 unknown, hidden or not yet approved · 429 too many · 500 storage failure
+ * assets/js/upvote.js — +1 Upvote and −1 Downvote. (M1)
+ * One vote per suggestion per person. The server checks this against an anonymous voter ID
+ * (given when the class code is entered) and tells us how we voted (my_vote), so the
+ * buttons stay locked even after clearing the browser. localStorage is only a quick hint.
+ * After voting, both buttons lock and the chosen one says "Voted".
+ * wishlist.js calls Upvote.attach(card, suggestion).
  */
+(function () {
+  'use strict';
 
-declare(strict_types=1);
+  const KEY = 'feedbackbox.votes';     // { id: 'up' | 'down' }
+  const OLD_KEY = 'feedbackbox.voted'; // older version: a list of upvoted ids
 
-require __DIR__ . '/../lib/response.php';
-require __DIR__ . '/../lib/storage.php';
-require __DIR__ . '/../lib/security.php';
+  function loadVotes() {
+    const votes = {};
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD_KEY) || '[]');
+      if (Array.isArray(old)) old.forEach((id) => { votes[id] = 'up'; });
+      const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+        Object.entries(saved).forEach(([id, dir]) => {
+          if (dir === 'up' || dir === 'down') votes[id] = dir;
+        });
+      }
+    } catch (e) {
+      /* storage blocked or corrupt — just allow voting */
+    }
+    return votes;
+  }
 
-const VOTE_LIMIT = 30;          // votes per voter...
-const VOTE_WINDOW = 60 * 60;    // ...per hour. Counted per voter, not per connection, because a
-                                // whole class on campus Wi-Fi can share one connection.
+  function saveVotes() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(votes));
+    } catch (e) {
+      /* ignore: private mode etc. */
+    }
+  }
 
-require_method(['POST']);
-require_fetch_header();
-$voter = require_participant();
-$voterHash = voter_hash($voter);
+  const votes = loadVotes();
 
-if (rate_limited('vote', VOTE_LIMIT, VOTE_WINDOW, $voterHash)) {
-    header('Retry-After: ' . VOTE_WINDOW);
-    json_error('You have voted a lot in the last hour. Please try again later.', 429);
-}
-
-$body = read_json_body();
-
-if (!isset($body['id']) || empty($body['id']) || !is_string($body['id'])) {
-    json_error('id is required', 400);
-}
-$id = trim($body['id']);
-
-$direction = $body['direction'] ?? 'up';
-if (!in_array($direction, ['up', 'down'], true)) {
-    json_error('direction must be up or down', 400);
-}
-$field = $direction === 'up' ? 'upvotes' : 'downvotes';
-
-try {
-    // The +1 happens INSIDE the exclusive lock, so simultaneous votes all count.
-    $result = update_locked(function (array &$store) use ($id, $field, $direction, $voterHash) {
-        foreach ($store['suggestions'] as &$s) {
-            if ($s['id'] === $id && is_public($s)) {   // no votes on hidden or unapproved posts
-                if (isset($s['voters'][$voterHash])) {
-                    return 'already';
-                }
-                $s[$field] = (int)$s[$field] + 1;
-                $s['voters'][$voterHash] = ['d' => $direction, 't' => time()];
-                return ['id' => $s['id'], 'upvotes' => $s['upvotes'], 'downvotes' => $s['downvotes'], 'my_vote' => $direction];
-            }
-        }
-        return null;
+  function lock(card, direction) {
+    card.querySelectorAll('[data-vote]').forEach((button) => {
+      button.disabled = true;
+      const chosen = button.dataset.vote === direction;
+      button.setAttribute('aria-pressed', String(chosen));
+      button.classList.toggle('is-chosen', chosen);
+      if (chosen) button.querySelector('.vote-label').textContent = 'Voted';
     });
-} catch (StorageException | JsonException $e) {
-    error_log('[upvote] ' . $e->getMessage());
-    json_error('Could not save your vote. Please try again.', 500);
-}
+  }
 
-if ($result === null) {
-    json_error('Suggestion not found', 404);
-}
-if ($result === 'already') {
-    json_error('You have already voted on this suggestion.', 409, 'already_voted');
-}
+  /** Wire up the vote buttons inside one card. */
+  function attach(card, suggestion) {
+    const buttons = card.querySelectorAll('[data-vote]');
+    if (!buttons.length) return;
 
-record_hit('vote', VOTE_WINDOW, $voterHash);
-json_ok($result);
+    const already = suggestion.my_vote || votes[suggestion.id];
+    if (already) {
+      lock(card, already);
+      return;
+    }
+
+    buttons.forEach((button) => {
+      button.addEventListener('click', async () => {
+        const direction = button.dataset.vote;
+        if (!(await Join.ensure())) return;              // class code needed to vote
+        buttons.forEach((b) => { b.disabled = true; });   // stop double-clicks straight away
+        try {
+          const result = await Api.vote(suggestion.id, direction);
+          // update the DOM, no reload
+          card.querySelector('[data-upvote-count]').textContent = result.upvotes;
+          card.querySelector('[data-downvote-count]').textContent = result.downvotes;
+          suggestion.upvotes = result.upvotes;
+          suggestion.downvotes = result.downvotes;
+          votes[suggestion.id] = direction;
+          saveVotes();
+          lock(card, direction);
+          UI.showToast(direction === 'up' ? 'Thanks! Your vote has been counted.' : 'Thanks, your downvote has been counted.');
+        } catch (err) {
+          if (err.code === 'already_voted') {
+            lock(card, null);                             // voted before, in another browser
+            UI.showToast(err.message);
+            return;
+          }
+          buttons.forEach((b) => { b.disabled = false; });  // let them try again
+          if (!Join.handle(err)) UI.showError(err.message);
+        }
+      });
+    });
+  }
+
+  window.Upvote = { attach, hasVoted: (id) => Boolean(votes[id]) };
+})();
