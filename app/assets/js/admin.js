@@ -1,9 +1,11 @@
 /**
- * assets/js/admin.js — staff dashboard. (M1)
- *   - log in / log out (the server keeps the login in a signed, HttpOnly cookie)
+ * assets/js/admin.js — sign-in and the staff dashboard. (M1)
+ *   - sign in as Staff, Lecturer or Course Rep (the server keeps it in a signed, HttpOnly cookie)
+ *   - lecturers and course reps see what they can do; staff get the dashboard
+ *   - review queue: approve or hide new posts and comments, deal with reports and vote spikes
  *   - pick a period (today, this week, this month, all time) or a date range
- *   - filter by category and status, see totals, export the same view as CSV
- *   - change a suggestion's status, hide spam, or delete it
+ *   - filter by category, who it is for, who posted it, tag and status; export the view as CSV
+ *   - change a suggestion's status, write the official reply, reset votes, or delete it
  * All user text goes on the page with textContent, never innerHTML.
  */
 (function () {
@@ -11,9 +13,24 @@
 
   const API = 'api/admin.php';
   const STATUS_API = 'api/status.php';
-  const STATUSES = { open: 'Open', planned: 'Planned', done: 'Done', hidden: 'Hidden' };
+  const REPLY_API = 'api/reply.php';
+  const STATUSES = { pending: 'Waiting for review', open: 'Open', planned: 'Planned', done: 'Done', hidden: 'Hidden' };
+  const ABILITIES = {
+    lecturer: [
+      'Your suggestions and comments show a verified “✓ Lecturer” badge and appear straight away.',
+      'Open “Comments” on any suggestion to write the official reply shown on its card.',
+      'Tick “Post anonymously instead” if you want to post as a student.',
+    ],
+    rep: [
+      'Your suggestions and comments show a verified “✓ Course Rep” badge and appear straight away.',
+      'Use comments to tell students what happened at staff–student meetings.',
+      'Tick “Post anonymously instead” if you want to post as a student.',
+    ],
+  };
+  const { el } = UI;
 
   const loginSection = document.getElementById('login-section');
+  const memberSection = document.getElementById('member-section');
   const dashboard = document.getElementById('dashboard');
   const loginForm = document.getElementById('login-form');
   const passwordInput = document.getElementById('admin-password');
@@ -26,6 +43,8 @@
   const categorySelect = document.getElementById('filter-category');
   const statusSelect = document.getElementById('filter-status');
   const tagSelect = document.getElementById('filter-tag');
+  const audienceSelect = document.getElementById('filter-audience');
+  const authorSelect = document.getElementById('filter-author');
   const periodLabel = document.getElementById('period-label');
   const exportLink = document.getElementById('export-link');
   const rows = document.getElementById('admin-rows');
@@ -36,19 +55,22 @@
   const confirmDelete = document.getElementById('confirm-delete');
   let pendingDelete = null;
 
-  const filters = { from: '', to: '', category: 'all', status: 'all', tag: 'all', label: 'All time' };
+  const filters = { from: '', to: '', category: 'all', status: 'all', tag: 'all', audience: 'all', author: 'all', label: 'All time' };
 
-  // Fill the tag filter from the shared tag list (ui.js)
+  // Fill the filters from the shared lists (ui.js)
   UI.TAG_GROUPS.forEach((group) => {
     const optgroup = document.createElement('optgroup');
     optgroup.label = group.name;
     Object.entries(group.tags).forEach(([value, label]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      optgroup.append(option);
+      optgroup.append(Object.assign(document.createElement('option'), { value, textContent: label }));
     });
     tagSelect.append(optgroup);
+  });
+  Object.entries(UI.AUDIENCE_LABELS).forEach(([value, label]) => {
+    audienceSelect.append(Object.assign(document.createElement('option'), { value, textContent: label }));
+  });
+  Object.entries(UI.AUTHOR_LABELS).forEach(([value, label]) => {
+    authorSelect.append(Object.assign(document.createElement('option'), { value, textContent: label }));
   });
 
   // ----- Talking to the server -----
@@ -78,13 +100,17 @@
     return body.data;
   }
 
+  const post = (url, data) => request(url, { method: 'POST', body: JSON.stringify(data || {}) });
+
   function decode(text) {
     if (!text) return '';
     return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent;
   }
 
   function queryString() {
-    const params = new URLSearchParams({ category: filters.category, status: filters.status, tag: filters.tag });
+    const params = new URLSearchParams({
+      category: filters.category, status: filters.status, tag: filters.tag, audience: filters.audience, author: filters.author,
+    });
     if (filters.from) params.set('from', filters.from);
     if (filters.to) params.set('to', filters.to);
     return params.toString();
@@ -122,39 +148,59 @@
     return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
   }
 
-  // ----- Login -----
+  // ----- Sign in / out -----
 
-  function showDashboard(on) {
-    loginSection.hidden = on;
-    dashboard.hidden = !on;
-    if (on) {
+  function setNavLink(info) {
+    document.querySelectorAll('[data-signin-link]').forEach((link) => {
+      link.textContent = info && info.loggedIn ? info.roleLabel : 'Sign in';
+      if (info && info.loggedIn) {
+        link.append(Object.assign(document.createElement('span'), { className: 'nav-verified', textContent: ' ✓' }));
+        link.lastChild.setAttribute('aria-hidden', 'true');
+        link.append(Object.assign(document.createElement('span'), { className: 'visually-hidden', textContent: ' (signed in)' }));
+      }
+    });
+  }
+
+  function show(info) {
+    const role = info && info.loggedIn ? info.role : null;
+    loginSection.hidden = role !== null;
+    memberSection.hidden = role === null || role === 'staff';
+    dashboard.hidden = role !== 'staff';
+    setNavLink(info);
+    if (role === 'staff') {
       loadDashboard();
+    } else if (role) {
+      document.getElementById('member-title').textContent = 'You\'re signed in as ' + info.roleLabel;
+      document.getElementById('member-role-line').textContent =
+        'Students stay anonymous. Your posts carry a verified badge so everyone knows they come from a ' + info.roleLabel.toLowerCase() + '.';
+      document.getElementById('member-abilities').replaceChildren(...(ABILITIES[role] || []).map((t) => el('li', null, t)));
     } else {
       passwordInput.value = '';
-      passwordInput.focus();
     }
   }
 
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const role = loginForm.querySelector('input[name="role"]:checked').value;
     const password = passwordInput.value;
     if (!password) {
       passwordInput.classList.add('is-invalid');
-      passwordError.textContent = 'Please enter the staff password.';
+      passwordError.textContent = 'Please enter the password.';
       passwordInput.focus();
       return;
     }
     const button = loginForm.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
-      await request(API + '?action=login', { method: 'POST', body: JSON.stringify({ password }) });
+      const info = await post(API + '?action=login', { role, password });
       passwordInput.classList.remove('is-invalid');
       passwordError.textContent = '';
-      showDashboard(true);
-      UI.showToast('Logged in.');
+      show(info);
+      UI.showToast('Signed in as ' + info.roleLabel + '.');
+      if (info.role !== 'staff') document.getElementById('member-title').focus();
     } catch (err) {
       passwordInput.classList.add('is-invalid');
-      passwordError.textContent = err.status === 401 ? 'That password is not right.' : err.message;
+      passwordError.textContent = err.status === 401 ? 'That password is not right for this role.' : err.message;
       passwordInput.select();
     } finally {
       button.disabled = false;
@@ -166,21 +212,24 @@
     passwordError.textContent = '';
   });
 
-  document.getElementById('logout-btn').addEventListener('click', async () => {
+  async function signOut() {
     try {
-      await request(API + '?action=logout', { method: 'POST' });
+      await post(API + '?action=logout');
     } catch (e) {
       /* the cookie runs out anyway */
     }
-    showDashboard(false);
-    UI.showToast('Logged out.');
-  });
+    show(null);
+    passwordInput.focus();
+    UI.showToast('Signed out.');
+  }
+  document.getElementById('logout-btn').addEventListener('click', signOut);
+  document.getElementById('member-logout').addEventListener('click', signOut);
 
-  // If staff are no longer logged in (cookie expired), go back to the login form.
+  // If staff are no longer signed in (cookie expired), go back to the sign-in form.
   function handleError(err) {
     if (err.status === 401) {
-      showDashboard(false);
-      UI.showError('Your staff login has expired. Please log in again.');
+      show(null);
+      UI.showError('Your sign-in has expired. Please sign in again.');
     } else {
       UI.showError(err.message);
     }
@@ -237,9 +286,8 @@
     loadDashboard();
   });
 
-  categorySelect.addEventListener('change', () => { filters.category = categorySelect.value; loadDashboard(); });
-  statusSelect.addEventListener('change', () => { filters.status = statusSelect.value; loadDashboard(); });
-  tagSelect.addEventListener('change', () => { filters.tag = tagSelect.value; loadDashboard(); });
+  [[categorySelect, 'category'], [statusSelect, 'status'], [tagSelect, 'tag'], [audienceSelect, 'audience'], [authorSelect, 'author']]
+    .forEach(([select, key]) => select.addEventListener('change', () => { filters[key] = select.value; loadDashboard(); }));
 
   // ----- Dashboard -----
 
@@ -249,6 +297,7 @@
     const thisRequest = ++latest;
     exportLink.href = API + '?action=export&' + queryString();
     periodLabel.textContent = 'Loading…';
+    loadQueue();
     try {
       const data = await request(API + '?action=list&' + queryString());
       if (thisRequest !== latest) return;
@@ -256,7 +305,9 @@
       renderRows(data.items);
       const extra = [];
       if (filters.category !== 'all') extra.push(categorySelect.selectedOptions[0].textContent);
-      if (filters.status !== 'all') extra.push(STATUSES[filters.status]);
+      if (filters.audience !== 'all') extra.push('for ' + UI.AUDIENCE_LABELS[filters.audience]);
+      if (filters.author !== 'all') extra.push('from ' + UI.AUTHOR_LABELS[filters.author]);
+      if (filters.status !== 'all') extra.push(statusSelect.selectedOptions[0].textContent);
       if (filters.tag !== 'all') extra.push('#' + UI.TAG_LABELS[filters.tag]);
       periodLabel.textContent = filters.label + (extra.length ? ' · ' + extra.join(' · ') : '') + ' · ' + data.stats.total + ' suggestion' + (data.stats.total === 1 ? '' : 's');
     } catch (err) {
@@ -268,7 +319,9 @@
 
   function renderStats(stats) {
     document.getElementById('stat-total').textContent = stats.total;
-    document.getElementById('stat-votes').textContent = stats.votes;
+    document.getElementById('stat-votes').textContent = stats.votes + ' / ' + stats.downvotes;
+    document.getElementById('stat-comments').textContent = stats.comments;
+    document.getElementById('stat-reported').textContent = stats.reported;
     document.getElementById('stat-progress').textContent = stats.byStatus.planned + ' / ' + stats.byStatus.done;
     document.getElementById('stat-hidden').textContent = stats.byStatus.hidden;
 
@@ -277,34 +330,22 @@
     bars.replaceChildren(...Object.keys(UI.CATEGORY_LABELS).map((key) => {
       const count = stats.byCategory[key] || 0;
       const percent = stats.total ? Math.round((count / stats.total) * 100) : 0;
-      const row = document.createElement('div');
-      row.className = 'bar-row';
-      const label = document.createElement('span');
-      label.className = 'bar-label';
-      label.textContent = UI.CATEGORY_LABELS[key];
-      const track = document.createElement('span');
-      track.className = 'bar-track';
+      const row = el('div', 'bar-row');
+      const track = el('span', 'bar-track');
       track.setAttribute('role', 'img');
       track.setAttribute('aria-label', UI.CATEGORY_LABELS[key] + ': ' + count + ' (' + percent + '%)');
-      const fill = document.createElement('span');
-      fill.className = 'bar-fill bar-' + key;
+      const fill = el('span', 'bar-fill bar-' + key);
       fill.style.width = percent + '%';
       track.append(fill);
-      const value = document.createElement('span');
-      value.className = 'bar-value';
-      value.textContent = count;
-      row.append(label, track, value);
+      row.append(el('span', 'bar-label', UI.CATEGORY_LABELS[key]), track, el('span', 'bar-value', String(count)));
       return row;
     }));
 
-    // Status chips: Open 4 · Planned 1 · Done 1 · Hidden 0
+    // Status chips: Waiting 1 · Open 4 · Planned 1 · Done 1 · Hidden 0
     const summary = document.getElementById('status-summary');
     summary.replaceChildren(...Object.keys(STATUSES).map((key) => {
-      const chip = document.createElement('span');
-      chip.className = 'status-chip';
-      const count = document.createElement('strong');
-      count.textContent = stats.byStatus[key] || 0;
-      chip.append(document.createTextNode(STATUSES[key]), count);
+      const chip = el('span', 'status-chip');
+      chip.append(document.createTextNode(STATUSES[key]), el('strong', null, String(stats.byStatus[key] || 0)));
       return chip;
     }));
 
@@ -312,19 +353,13 @@
     const tagSummary = document.getElementById('tag-summary');
     const tagEntries = Object.entries(stats.byTag || {});
     if (!tagEntries.length) {
-      const none = document.createElement('span');
-      none.className = 'text-body-secondary small';
-      none.textContent = 'No tagged suggestions in this view.';
-      tagSummary.replaceChildren(none);
+      tagSummary.replaceChildren(el('span', 'text-body-secondary small', 'No tagged suggestions in this view.'));
     } else {
       tagSummary.replaceChildren(...tagEntries.slice(0, 6).map(([tag, count]) => {
-        const chip = document.createElement('button');
+        const chip = el('button', 'status-chip tag-filter-chip');
         chip.type = 'button';
-        chip.className = 'status-chip tag-filter-chip';
         chip.title = 'Show only ' + (UI.TAG_LABELS[tag] || tag);
-        const n = document.createElement('strong');
-        n.textContent = count;
-        chip.append(document.createTextNode(UI.TAG_LABELS[tag] || tag), n);
+        chip.append(document.createTextNode(UI.TAG_LABELS[tag] || tag), el('strong', null, String(count)));
         chip.addEventListener('click', () => {
           tagSelect.value = tag;
           filters.tag = tag;
@@ -336,105 +371,256 @@
 
     const top = document.getElementById('top-list');
     if (!stats.top.length) {
-      const li = document.createElement('li');
-      li.className = 'text-body-secondary list-unstyled';
-      li.textContent = 'Nothing yet in this period.';
-      top.replaceChildren(li);
+      top.replaceChildren(el('li', 'text-body-secondary list-unstyled', 'Nothing yet in this period.'));
     } else {
       top.replaceChildren(...stats.top.map((s) => {
-        const li = document.createElement('li');
-        const votes = document.createElement('span');
-        votes.className = 'badge rounded-pill text-bg-secondary me-2';
-        votes.textContent = s.upvotes;
-        li.append(votes, document.createTextNode(s.message));
+        const li = el('li');
+        li.append(el('span', 'badge rounded-pill text-bg-secondary me-2', String(s.upvotes)), document.createTextNode(s.message));
         return li;
       }));
     }
   }
 
+  function smallButton(text, className, onClick, label) {
+    const button = el('button', 'btn btn-sm ' + className, text);
+    button.type = 'button';
+    if (label) button.append(el('span', 'visually-hidden', ' ' + label));
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
   function renderRows(items) {
     tableEmpty.hidden = items.length > 0;
     rows.replaceChildren(...items.map((s) => {
-      const tr = document.createElement('tr');
-      if (s.status === 'hidden') tr.className = 'row-hidden';
+      const tr = el('tr', s.status === 'hidden' ? 'row-hidden' : (s.status === 'pending' ? 'row-pending' : ''));
 
-      const when = document.createElement('td');
-      when.className = 'text-nowrap small';
-      when.textContent = formatWhen(s.created_at);
+      const when = el('td', 'text-nowrap small', formatWhen(s.created_at));
 
-      const cat = document.createElement('td');
-      cat.className = 'small';
-      cat.textContent = UI.CATEGORY_LABELS[s.category] || s.category;
-      if (s.module_code) {
-        const mod = document.createElement('span');
-        mod.className = 'd-block text-body-secondary';
-        mod.textContent = s.module_code;
-        cat.append(mod);
-      }
+      const who = el('td', 'small');
+      who.append(UI.authorBadge(s.author), el('span', 'd-block text-body-secondary', 'For ' + (UI.AUDIENCE_LABELS[s.audience] || 'Everyone')));
 
-      const msg = document.createElement('td');
-      msg.className = 'admin-message';
-      msg.textContent = s.message;
+      const cat = el('td', 'small', UI.CATEGORY_LABELS[s.category] || s.category);
+      if (s.module_code) cat.append(el('span', 'd-block text-body-secondary', s.module_code));
+
+      const msg = el('td', 'admin-message', s.message);
       if (Array.isArray(s.tags) && s.tags.length) {
-        const tagLine = document.createElement('span');
-        tagLine.className = 'd-flex flex-wrap gap-1 mt-1';
-        s.tags.forEach((t) => {
-          const badge = document.createElement('span');
-          badge.className = 'tag-badge';
-          badge.textContent = UI.TAG_LABELS[t] || t;
-          tagLine.append(badge);
-        });
+        const tagLine = el('span', 'd-flex flex-wrap gap-1 mt-1');
+        s.tags.forEach((t) => tagLine.append(el('span', 'tag-badge', UI.TAG_LABELS[t] || t)));
         msg.append(tagLine);
       }
+      const visibleComments = (s.comments || []).filter((c) => c.status === 'visible').length;
+      const notes = [];
+      if (visibleComments) notes.push(visibleComments + ' comment' + (visibleComments === 1 ? '' : 's'));
+      if (s.reply) notes.push('Official reply: “' + s.reply.text + '”');
+      if (notes.length) msg.append(el('span', 'd-block small text-body-secondary mt-1', notes.join(' · ')));
 
-      const votes = document.createElement('td');
-      votes.className = 'text-end';
-      votes.textContent = s.upvotes;
+      const votes = el('td', 'text-end text-nowrap', s.upvotes + ' / ' + s.downvotes);
+      if (s.recent_votes >= 15) votes.append(el('span', 'd-block small text-danger fw-semibold', s.recent_votes + ' in the last hour'));
+      const reports = el('td', 'text-end', String(s.reports || 0));
+      if (s.reports) reports.classList.add('text-danger', 'fw-semibold');
 
-      const statusCell = document.createElement('td');
-      const select = document.createElement('select');
-      select.className = 'form-select form-select-sm status-select';
+      const statusCell = el('td');
+      const select = el('select', 'form-select form-select-sm status-select');
       select.setAttribute('aria-label', 'Status');
       Object.entries(STATUSES).forEach(([value, label]) => {
-        const option = document.createElement('option');
-        option.value = value;
-        option.textContent = label;
+        const option = Object.assign(document.createElement('option'), { value, textContent: label });
         option.selected = value === (s.status || 'open');
         select.append(option);
       });
-      select.addEventListener('change', () => changeStatus(s, select));
+      select.addEventListener('change', () => changeStatus(s, select.value, select));
       statusCell.append(select);
 
-      const actions = document.createElement('td');
-      actions.className = 'text-end';
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'btn btn-sm btn-outline-danger';
-      del.textContent = 'Delete';
-      del.setAttribute('aria-label', 'Delete suggestion');
-      del.addEventListener('click', () => askDelete(s));
-      actions.append(del);
+      const actions = el('td', 'text-end');
+      const group = el('div', 'd-flex flex-wrap justify-content-end gap-1');
+      group.append(
+        smallButton(s.reply ? 'Edit reply' : 'Reply', 'btn-outline-primary', () => openReply(s)),
+        smallButton('Reset votes', 'btn-outline-secondary', () => resetVotes(s)),
+        smallButton('Delete', 'btn-outline-danger', () => askDelete(s)),
+      );
+      actions.append(group);
 
-      tr.append(when, cat, msg, votes, statusCell, actions);
+      tr.append(when, who, cat, msg, votes, reports, statusCell, actions);
       return tr;
     }));
   }
 
-  async function changeStatus(s, select) {
+  async function changeStatus(s, status, select) {
     const previous = s.status || 'open';
-    select.disabled = true;
+    if (select) select.disabled = true;
     try {
-      const result = await request(STATUS_API, { method: 'POST', body: JSON.stringify({ id: s.id, status: select.value }) });
+      const result = await post(STATUS_API, { id: s.id, status });
       s.status = result.status;
-      UI.showToast(result.status === 'hidden' ? 'Hidden from the public Wishlist.' : 'Status changed to ' + STATUSES[result.status] + '.');
-      loadDashboard(); // refresh the totals
+      UI.showToast(result.status === 'hidden' ? 'Hidden from the public Wishlist.'
+        : (previous === 'pending' && result.status === 'open' ? 'Approved: it is now on the Wishlist.' : 'Status changed to ' + STATUSES[result.status] + '.'));
+      loadDashboard(); // refresh the totals and the queue
     } catch (err) {
-      select.value = previous;
+      if (select) select.value = previous;
       handleError(err);
     } finally {
-      select.disabled = false;
+      if (select) select.disabled = false;
     }
   }
+
+  async function resetVotes(s) {
+    try {
+      await post(API + '?action=reset_votes', { id: s.id });
+      UI.showToast('Votes reset to 0. Everyone can vote on it again.');
+      loadDashboard();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  // ----- Review queue -----
+
+  let queueRequest = 0;
+
+  async function loadQueue() {
+    const thisRequest = ++queueRequest;
+    try {
+      const q = await request(API + '?action=queue');
+      if (thisRequest !== queueRequest) return;
+      renderQueue(q);
+    } catch (err) {
+      if (thisRequest !== queueRequest) return;
+      if (err.status === 401) handleError(err);
+    }
+  }
+
+  document.getElementById('queue-refresh').addEventListener('click', loadDashboard);
+
+  function queueItem(text, metaNodes, buttons) {
+    const li = el('li', 'queue-item');
+    const meta = el('p', 'queue-meta small mb-1');
+    meta.append(...metaNodes);
+    const actions = el('div', 'd-flex flex-wrap gap-1 mt-2');
+    actions.append(...buttons);
+    li.append(meta, el('p', 'queue-text mb-0', text), actions);
+    return li;
+  }
+
+  function postMeta(s, extra) {
+    const nodes = [UI.authorBadge(s.author), document.createTextNode(' · For ' + (UI.AUDIENCE_LABELS[s.audience] || 'Everyone')
+      + ' · ' + (UI.CATEGORY_LABELS[s.category] || s.category) + ' · ' + formatWhen(s.created_at))];
+    if (extra) nodes.push(el('strong', 'text-danger', ' · ' + extra));
+    return nodes;
+  }
+
+  function fillGroup(listId, countId, items, build) {
+    const list = document.getElementById(listId);
+    document.getElementById(countId).textContent = '(' + items.length + ')';
+    list.replaceChildren(...(items.length ? items.map(build) : [el('li', 'text-body-secondary small', 'None.')]));
+  }
+
+  function renderQueue(q) {
+    const total = q.posts.length + q.comments.length + q.reported.length + q.spikes.length;
+    document.getElementById('queue-count').textContent = total;
+    document.getElementById('queue-empty').hidden = total > 0;
+    document.getElementById('queue-groups').hidden = total === 0;
+
+    fillGroup('queue-posts', 'queue-posts-count', q.posts, (s) => queueItem(s.message,
+      postMeta(s, s.reports ? s.reports + ' report' + (s.reports === 1 ? '' : 's') + ': taken down for review' : ''), [
+        smallButton('Approve', 'btn-success', () => changeStatus(s, 'open'), 'suggestion'),
+        smallButton('Hide', 'btn-outline-danger', () => changeStatus(s, 'hidden'), 'suggestion'),
+      ]));
+
+    fillGroup('queue-comments', 'queue-comments-count', q.comments, (c) => {
+      const meta = [UI.authorBadge(c.author), document.createTextNode(' · ' + formatWhen(c.created_at) + ' · on “' + c.suggestion + '”')];
+      return queueItem(c.message, meta, [
+        smallButton('Approve', 'btn-success', () => moderateComment(c, 'visible'), 'comment'),
+        smallButton('Hide', 'btn-outline-danger', () => moderateComment(c, 'hidden'), 'comment'),
+        smallButton('Delete', 'btn-outline-secondary', () => moderateComment(c, null), 'comment'),
+      ]);
+    });
+
+    fillGroup('queue-reported', 'queue-reported-count', q.reported, (s) => queueItem(s.message,
+      postMeta(s, s.reports + ' report' + (s.reports === 1 ? '' : 's')), [
+        smallButton('Keep it', 'btn-outline-success', () => clearReports(s), '(clear the reports)'),
+        smallButton('Hide', 'btn-outline-danger', () => changeStatus(s, 'hidden'), 'suggestion'),
+      ]));
+
+    fillGroup('queue-spikes', 'queue-spikes-count', q.spikes, (s) => queueItem(s.message,
+      postMeta(s, s.recent_votes + ' votes in the last hour'), [
+        smallButton('Reset votes', 'btn-outline-danger', () => resetVotes(s)),
+      ]));
+  }
+
+  async function moderateComment(c, status) {
+    try {
+      if (status) {
+        await post(API + '?action=comment_status', { id: c.suggestion_id, comment_id: c.id, status });
+        UI.showToast(status === 'visible' ? 'Comment approved.' : 'Comment hidden.');
+      } else {
+        await post(API + '?action=comment_delete', { id: c.suggestion_id, comment_id: c.id });
+        UI.showToast('Comment deleted.');
+      }
+      loadDashboard();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function clearReports(s) {
+    try {
+      await post(API + '?action=clear_reports', { id: s.id });
+      UI.showToast('Reports cleared. The suggestion stays up.');
+      loadDashboard();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  // ----- Official reply from the dashboard -----
+
+  const replyModalEl = document.getElementById('staff-reply-modal');
+  const replyForm = document.getElementById('staff-reply-form');
+  const replyText = document.getElementById('staff-reply-text');
+  const replyError = document.getElementById('staff-reply-error');
+  const replyRemove = document.getElementById('staff-reply-remove');
+  let replying = null;
+
+  function openReply(s) {
+    replying = s;
+    replyModalEl.querySelector('.staff-reply-quote').textContent = s.message;
+    replyText.value = s.reply ? s.reply.text : '';
+    replyText.classList.remove('is-invalid');
+    replyError.textContent = '';
+    replyRemove.hidden = !s.reply;
+    bootstrap.Modal.getOrCreateInstance(replyModalEl).show();
+  }
+
+  replyModalEl.addEventListener('shown.bs.modal', () => replyText.focus());
+  replyText.addEventListener('input', () => { replyText.classList.remove('is-invalid'); replyError.textContent = ''; });
+
+  async function saveReply(remove) {
+    if (!replying) return;
+    const text = replyText.value.trim();
+    if (!remove && (text.length < 2 || text.length > 500)) {
+      replyText.classList.add('is-invalid');
+      replyError.textContent = 'The reply must be 2 to 500 characters.';
+      replyText.focus();
+      return;
+    }
+    try {
+      await post(REPLY_API, remove ? { id: replying.id, remove: true } : { id: replying.id, text });
+      bootstrap.Modal.getOrCreateInstance(replyModalEl).hide();
+      UI.showToast(remove ? 'Official reply removed.' : 'Official reply saved. It shows on the card.');
+      loadDashboard();
+    } catch (err) {
+      if (err.status === 400 || err.status === 422) {
+        replyText.classList.add('is-invalid');
+        replyError.textContent = err.message;
+      } else {
+        bootstrap.Modal.getOrCreateInstance(replyModalEl).hide();
+        handleError(err);
+      }
+    }
+  }
+
+  replyForm.addEventListener('submit', (event) => { event.preventDefault(); saveReply(false); });
+  replyRemove.addEventListener('click', () => saveReply(true));
+
+  // ----- Delete -----
 
   function askDelete(s) {
     pendingDelete = s;
@@ -446,7 +632,7 @@
     if (!pendingDelete) return;
     confirmDelete.disabled = true;
     try {
-      await request(API + '?action=delete', { method: 'POST', body: JSON.stringify({ id: pendingDelete.id }) });
+      await post(API + '?action=delete', { id: pendingDelete.id });
       bootstrap.Modal.getOrCreateInstance(deleteModalEl).hide();
       UI.showToast('Suggestion deleted.');
       loadDashboard();
@@ -459,10 +645,10 @@
     }
   });
 
-  // ----- Start: logged in already? -----
+  // ----- Start: signed in already? -----
   dateTo.max = ukToday();
   dateFrom.max = ukToday();
   request(API + '?action=session')
-    .then((data) => showDashboard(data.loggedIn))
-    .catch(() => showDashboard(false));
+    .then(show)
+    .catch(() => show(null));
 })();
