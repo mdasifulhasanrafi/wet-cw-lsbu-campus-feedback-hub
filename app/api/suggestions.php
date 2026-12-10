@@ -1,13 +1,18 @@
 <?php
 /**
  * api/suggestions.php
- *   GET  ?category=<any category key>  &sort=top|new     → 200 [suggestions]
- *   POST {category, module_code?, message, tags?}        → 201 suggestion
+ *   GET  ?category=<category>|all  &audience=<audience>|all  &sort=top|new|discussed
+ *        → 200 [suggestions]   (only approved ones: open, planned, done)
+ *   POST {category, audience, module_code?, message, tags?}
+ *        → 201 suggestion      (students: status "pending" until a moderator approves it;
+ *                               signed-in course reps, lecturers and staff: live at once,
+ *                               with their role shown as "From")
  *        tags: up to 3 topic tags, only for category "general" (see lib/categories.php)
  *
- * Hidden suggestions (spam removed by staff) are never listed here.
+ * Posting needs the class code or a sign-in (401, code "class_code").
  * Posting is protected by: a rate limit (429), a hidden bot-trap field (400),
- * an abusive-word filter (422) and a duplicate check (409).
+ * an abusive-word filter (422), a duplicate check (409) and, for anonymous
+ * students, moderation before anything appears.
  */
 
 declare(strict_types=1);
@@ -35,28 +40,51 @@ try {
     json_error('Could not access saved suggestions. Please try again.', 500);
 }
 
+// A text value from the address bar. Arrays (e.g. ?sort[]=x) become '?', which the checks reject.
+function query_value(string $name, string $default): string
+{
+    if (!isset($_GET[$name])) {
+        return $default;
+    }
+    return is_string($_GET[$name]) ? trim($_GET[$name]) : '?';
+}
+
 function handle_get(): void
 {
-    $category = isset($_GET['category']) && is_string($_GET['category']) ? trim($_GET['category']) : (isset($_GET['category']) ? '?' : '');
-    $sort     = isset($_GET['sort']) && is_string($_GET['sort']) ? trim($_GET['sort']) : (isset($_GET['sort']) ? '?' : 'new');
+    $category = query_value('category', 'all');
+    $audience = query_value('audience', 'all');
+    $sort     = query_value('sort', 'new');
 
     if ($category !== '' && $category !== 'all' && !in_array($category, CATEGORIES, true)) {
         json_error('Unknown category', 400);
     }
-    if (!in_array($sort, ['top', 'new'], true)) {
+    if ($audience !== '' && $audience !== 'all' && !array_key_exists($audience, AUDIENCE_LABELS)) {
+        json_error('Unknown audience', 400);
+    }
+    if (!in_array($sort, ['top', 'new', 'discussed'], true)) {
         json_error('Unknown sort order', 400);
     }
 
-    // Staff-hidden suggestions are not shown to the public
-    $items = array_values(array_filter(read_all(), fn($s) => ($s['status'] ?? 'open') !== 'hidden'));
+    // Only approved suggestions are public: not pending (waiting for a moderator) or hidden
+    $items = array_values(array_filter(read_all(), 'is_public'));
 
     if ($category !== '' && $category !== 'all') {
-        $items = array_values(array_filter($items, fn($s) => ($s['category'] ?? '') === $category));
+        $items = array_values(array_filter($items, fn($s) => $s['category'] === $category));
     }
+    if ($audience !== '' && $audience !== 'all') {
+        $items = array_values(array_filter($items, fn($s) => $s['audience'] === $audience));
+    }
+
+    $key = participant_key();
+    $voterHash = $key !== null ? voter_hash($key) : null;
+    $items = array_map(fn($s) => public_view($s, $voterHash), $items);
 
     usort($items, function ($a, $b) use ($sort) {
         if ($sort === 'top' && $a['upvotes'] !== $b['upvotes']) {
             return $b['upvotes'] <=> $a['upvotes'];
+        }
+        if ($sort === 'discussed' && $a['comment_count'] !== $b['comment_count']) {
+            return $b['comment_count'] <=> $a['comment_count'];
         }
         return strcmp($b['created_at'], $a['created_at']);   // newest first
     });
@@ -67,6 +95,7 @@ function handle_get(): void
 function handle_post(): void
 {
     require_fetch_header();
+    require_participant();   // class code or sign-in: keeps people outside the course out
 
     // Too many suggestions from this connection recently?
     if (rate_limited('post', POST_LIMIT, POST_WINDOW)) {
@@ -75,36 +104,31 @@ function handle_post(): void
     }
 
     $body = read_json_body();
-
-    // Bot trap: "website" is a hidden field people never see, so only bots fill it in
-    if (isset($body['website']) && (!is_string($body['website']) || !empty(trim($body['website'])))) {
-        json_error('Your suggestion could not be accepted.', 400);
-    }
+    refuse_bots($body);
 
     // category — required, must be one of the allowed values
     if (!isset($body['category']) || empty($body['category'])) {
         json_error('category is required', 400);
     }
-    if (!is_string($body['category'])) {
+    if (!is_string($body['category']) || !in_array($body['category'], CATEGORIES, true)) {
         json_error('Please choose a category from the list', 400);
     }
     $category = $body['category'];
-    if (!in_array($category, CATEGORIES, true)) {
-        json_error('Please choose a category from the list', 400);
-    }
 
-    // message — required, tags stripped, 10–500 characters
-    if (!isset($body['message']) || !is_string($body['message'])) {
+    // audience — who it is for, required, one of the allowed values
+    if (!isset($body['audience']) || empty($body['audience'])) {
+        json_error('Please choose who this suggestion is for', 400);
+    }
+    if (!is_string($body['audience']) || !array_key_exists($body['audience'], AUDIENCE_LABELS)) {
+        json_error('Please choose who this suggestion is for from the list', 400);
+    }
+    $audience = $body['audience'];
+
+    // message — required, tags stripped, 10–500 characters, no abusive words
+    if (!isset($body['message'])) {
         json_error('message is required', 400);
     }
-    $message = trim(strip_tags($body['message']));
-    $len = text_length($message);
-    if ($len < MSG_MIN || $len > MSG_MAX) {
-        json_error('message must be between ' . MSG_MIN . ' and ' . MSG_MAX . ' characters', 400);
-    }
-    if (contains_blocked_words($message)) {
-        json_error('Please keep it respectful: your suggestion contains a word that is not allowed.', 422);
-    }
+    $message = clean_user_text($body['message'], MSG_MIN, MSG_MAX, 'Suggestion');
 
     // module_code — optional, uppercased, must match pattern
     $module = null;
@@ -124,6 +148,13 @@ function handle_post(): void
         json_error($tags, 400);
     }
 
+    // Who is posting: an anonymous student, or a signed-in course rep, lecturer or staff member.
+    // Signed-in people can still choose to post anonymously (they are then treated as a student).
+    $author = author_role();
+    if (!empty($body['anonymous']) && $author !== 'student') {
+        $author = 'student';
+    }
+
     $new = [
         'id'          => uniqid('s_'),     // set by the server only
         'category'    => $category,
@@ -131,15 +162,23 @@ function handle_post(): void
         'message'     => $message,
         'tags'        => $tags,
         'upvotes'     => 0,
+        'downvotes'   => 0,
         'created_at'  => gmdate('c'),
-        'status'      => 'open',
+        // Anonymous posts wait for a moderator; verified roles go live straight away
+        'status'      => $author === 'student' ? 'pending' : 'open',
+        'author'      => $author,
+        'audience'    => $audience,
+        'reports'     => 0,
+        'reply'       => null,
+        'comments'    => [],
     ];
 
     // Inside the lock: refuse an exact repeat of a suggestion that is already on the board
+    // (or already waiting for review)
     $key = normalise_message($message);
     $added = update_locked(function (array &$store) use ($new, $key) {
         foreach ($store['suggestions'] as $s) {
-            if (($s['status'] ?? 'open') !== 'hidden' && normalise_message($s['message']) === $key) {
+            if ($s['status'] !== 'hidden' && normalise_message($s['message']) === $key) {
                 return false;
             }
         }
@@ -148,9 +187,9 @@ function handle_post(): void
     });
 
     if (!$added) {
-        json_error('This suggestion is already on the Wishlist. Please upvote it instead.', 409);
+        json_error('This suggestion is already on the Wishlist or waiting for review. Please upvote it instead.', 409);
     }
 
     record_hit('post', POST_WINDOW);
-    json_ok($new, 201);
+    json_ok(public_view($new), 201);
 }
