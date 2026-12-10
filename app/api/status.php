@@ -2,7 +2,9 @@
 /**
  * api/status.php
  *   POST {id, status}  → 200 {id, status}
- *   status must be open, planned, done or hidden (hidden = removed from the public Wishlist).
+ *   status must be pending, open, planned, done or hidden.
+ *   pending = waiting for a moderator; open = approved and public; hidden = removed from the public Wishlist.
+ *   Approving a post means setting it from pending to open.
  *   Staff only: needs the admin login cookie (401 otherwise).
  *   400 missing/invalid input · 401 not logged in · 403 blocked · 404 unknown id · 500 storage failure
  */
@@ -12,8 +14,6 @@ declare(strict_types=1);
 require __DIR__ . '/../lib/response.php';
 require __DIR__ . '/../lib/storage.php';
 require __DIR__ . '/../lib/security.php';
-
-const STATUSES = ['open', 'planned', 'done', 'hidden'];
 
 require_method(['POST']);
 require_fetch_header();
@@ -25,7 +25,7 @@ if (!isset($body['id']) || !is_string($body['id']) || empty(trim($body['id']))) 
     json_error('id is required', 400);
 }
 if (!isset($body['status']) || !in_array($body['status'], STATUSES, true)) {
-    json_error('status must be open, planned, done or hidden', 400);
+    json_error('status must be pending, open, planned, done or hidden', 400);
 }
 $id = trim($body['id']);
 $status = $body['status'];
@@ -36,6 +36,10 @@ try {
         foreach ($store['suggestions'] as &$s) {
             if ($s['id'] === $id) {
                 $s['status'] = $status;
+                if ($status === 'open') {
+                    $s['reports'] = 0; // approving after review clears the reports
+                    $s['reporters'] = [];
+                }
                 return ['id' => $s['id'], 'status' => $s['status']];
             }
         }

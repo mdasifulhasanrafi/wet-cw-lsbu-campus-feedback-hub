@@ -3,7 +3,7 @@
  * lib/response.php — shared JSON response helpers.
  * Every API response uses the same envelope:
  *   success: {"ok": true,  "data": ...}
- *   failure: {"ok": false, "error": "message"}
+ *   failure: {"ok": false, "error": "message", "code"?: "reason"}
  */
 
 declare(strict_types=1);
@@ -33,10 +33,14 @@ function json_ok($data, int $status = 200): void
     send_json($status, ['ok' => true, 'data' => $data]);
 }
 
-function json_error(string $message, int $status = 400): void
+function json_error(string $message, int $status = 400, ?string $code = null): void
 {
     // htmlspecialchars: error text may contain user input, so escape it.
-    send_json($status, ['ok' => false, 'error' => htmlspecialchars($message, ENT_QUOTES, 'UTF-8')]);
+    $body = ['ok' => false, 'error' => htmlspecialchars($message, ENT_QUOTES, 'UTF-8')];
+    if ($code !== null) {
+        $body['code'] = $code;   // a short machine-readable reason, e.g. "class_code"
+    }
+    send_json($status, $body);
 }
 
 /** Reject any HTTP method not in $allowed with 405 + Allow header. */
