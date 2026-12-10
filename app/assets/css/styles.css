@@ -522,3 +522,192 @@ input:focus-visible {
 .tag-filter-chip:hover {
   background: #e2e8f3;
 }
+
+/* Accessibility audit fixes (axe-core / Accessibility Insights, Dec 2026):
+   Bootstrap's default pink <code> and grey outline button were just under
+   the WCAG AA 4.5:1 contrast ratio on our light page background. */
+code {
+  color: #a61e4d;
+}
+.btn-outline-secondary {
+  --bs-btn-color: #50575e;
+  --bs-btn-border-color: #50575e;
+  --bs-btn-hover-bg: #50575e;
+  --bs-btn-hover-border-color: #50575e;
+  --bs-btn-active-bg: #50575e;
+  --bs-btn-active-border-color: #50575e;
+}
+
+/* ===== Who posted it, who it is for, replies, comments, moderation (Dec 2026) ===== */
+
+/* "From ✓ Course Rep · For Module team" under the badges */
+.card-meta {
+  font-size: 0.875rem;
+  color: #4a5568;
+  margin-bottom: 0.6rem;
+}
+.meta-key {
+  color: #4a5568;
+}
+.meta-value,
+.author-plain {
+  font-weight: 600;
+  color: var(--ink);
+}
+.author-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+/* Each verified role has its own colour; all pass WCAG AA on their background */
+.author-rep {
+  background: #e7f0fd;
+  border-color: #9dbbeb;
+  color: #123f86;
+}
+.author-lecturer {
+  background: #fff4d1;
+  border-color: #e7c35a;
+  color: #5c4300;
+}
+.author-staff {
+  background: #e6f4ec;
+  border-color: #8cc5a3;
+  color: #14532d;
+}
+
+/* The official reply on a card and in the comments dialog */
+.official-reply {
+  border-left: 4px solid var(--accent);
+  background: #fffbeb;
+  border-radius: 0 0.4rem 0.4rem 0;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.official-reply-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #5c4300;
+  margin-bottom: 0.2rem;
+}
+.official-reply-text {
+  margin: 0;
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Second row of card buttons: −1 Downvote, Comments, Report */
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid #e3e7ef;
+}
+.card-actions .btn-link {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+.report-btn {
+  margin-left: auto;
+  color: #50575e;
+}
+.upvote-btn.is-chosen,
+.downvote-btn.is-chosen {
+  opacity: 1;
+  font-weight: 700;
+}
+
+/* Comments dialog */
+.discussion-quote,
+.report-quote,
+.staff-reply-quote {
+  border-left: 4px solid var(--brand-light);
+  padding: 0.5rem 0.75rem;
+  background: #f6f7fa;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-list .comment {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #e3e7ef;
+}
+.comment-head {
+  font-size: 0.85rem;
+  margin-bottom: 0.2rem;
+}
+.comment-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reply-form {
+  background: #fffbeb;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+
+/* Submit page: who you are posting as */
+.posting-as {
+  font-size: 0.95rem;
+}
+
+/* Class code banner */
+.join-banner {
+  font-size: 0.95rem;
+}
+
+/* Sign-in page */
+.role-options .form-check {
+  margin-bottom: 0.5rem;
+}
+.nav-verified {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Staff dashboard: review queue */
+.queue-card {
+  border-top: 4px solid #e0a800;
+}
+.queue-groups {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+@media (min-width: 992px) {
+  .queue-groups {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.queue-item {
+  border: 1px solid #e3e7ef;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.5rem;
+  background: #fff;
+}
+.queue-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.row-pending td {
+  background: #fffbeb;
+}
+
+/* Red outline buttons sit on pale yellow in the review queue and reply form:
+   Bootstrap's #dc3545 is 4.36:1 there, so use a darker red (AA on every background we use). */
+.btn-outline-danger {
+  --bs-btn-color: #b02a37;
+  --bs-btn-border-color: #b02a37;
+  --bs-btn-hover-bg: #b02a37;
+  --bs-btn-hover-border-color: #b02a37;
+  --bs-btn-active-bg: #b02a37;
+  --bs-btn-active-border-color: #b02a37;
+}
