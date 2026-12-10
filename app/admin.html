@@ -7,7 +7,7 @@
        from this site, the Bootstrap CDN and Google Fonts. Injected code from anywhere else is blocked. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="description" content="Staff dashboard for the Course Feedback & Suggestion Box.">
+  <meta name="description" content="Sign in and staff dashboard for the Course Feedback & Suggestion Box.">
   <meta name="robots" content="noindex">
   <title>Staff dashboard · Feedback Box</title>
   <!-- integrity = fingerprint of the exact Bootstrap file: the browser refuses it if the CDN ever serves altered code -->
@@ -18,17 +18,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261209-2">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261211-1">
 </head>
 <body class="d-flex flex-column min-vh-100">
   <a class="visually-hidden-focusable skip-link" href="#main">Skip to main content</a>
 
-  <div class="topbar">
+  <aside class="topbar" aria-label="Site information">
     <div class="container d-flex flex-wrap justify-content-between gap-2">
       <span>Student demo project · CSI_5_WET Web Technologies</span>
       <a href="https://www.lsbu.ac.uk/">London South Bank University website</a>
     </div>
-  </div>
+  </aside>
 
   <header>
     <nav class="navbar navbar-expand-md navbar-dark bg-brand py-3" aria-label="Main navigation">
@@ -49,7 +49,7 @@
             <li class="nav-item"><a class="nav-link" href="index.html">Wishlist</a></li>
             <li class="nav-item"><a class="nav-link" href="submit.html">Submit</a></li>
             <li class="nav-item"><a class="nav-link" href="about.html">About</a></li>
-            <li class="nav-item"><a class="nav-link active" aria-current="page" href="admin.html">Staff</a></li>
+            <li class="nav-item"><a class="nav-link active" aria-current="page" href="admin.html" data-signin-link>Sign in</a></li>
           </ul>
         </div>
       </div>
@@ -58,21 +58,60 @@
 
   <main id="main" class="flex-grow-1">
 
-    <!-- Login -->
+    <!-- Sign in -->
     <section id="login-section" class="container py-5" aria-labelledby="login-title" hidden>
       <div class="row justify-content-center">
         <div class="col-12 col-sm-10 col-md-7 col-lg-5">
-          <h1 id="login-title" class="h2 fw-bold mb-2">Staff login</h1>
-          <p class="text-body-secondary mb-4">Review, export and moderate student suggestions.</p>
+          <h1 id="login-title" class="h2 fw-bold mb-2">Sign in</h1>
+          <p class="text-body-secondary mb-4">For staff, lecturers and course reps. Students don't need to sign in: they post anonymously.</p>
           <form id="login-form" class="card card-body shadow-sm" novalidate>
+            <fieldset class="mb-3">
+              <legend class="form-label fs-6">I am signing in as</legend>
+              <div class="role-options" id="role-options">
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="role" id="role-staff" value="staff" checked aria-describedby="role-staff-hint">
+                  <label class="form-check-label" for="role-staff">Staff (moderator)</label>
+                  <div id="role-staff-hint" class="form-text mt-0">Review and approve posts, reply, export.</div>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="role" id="role-lecturer" value="lecturer" aria-describedby="role-lecturer-hint">
+                  <label class="form-check-label" for="role-lecturer">Lecturer</label>
+                  <div id="role-lecturer-hint" class="form-text mt-0">Post and comment with a verified badge, and write official replies.</div>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="role" id="role-rep" value="rep" aria-describedby="role-rep-hint">
+                  <label class="form-check-label" for="role-rep">Course Rep</label>
+                  <div id="role-rep-hint" class="form-text mt-0">Post and comment with a verified badge.</div>
+                </div>
+              </div>
+            </fieldset>
             <div class="mb-3">
               <label for="admin-password" class="form-label">Password</label>
               <input id="admin-password" name="password" type="password" class="form-control" autocomplete="current-password" required aria-describedby="admin-password-error">
               <div id="admin-password-error" class="invalid-feedback"></div>
             </div>
-            <button type="submit" class="btn btn-primary btn-lg">Log in</button>
+            <button type="submit" class="btn btn-primary btn-lg">Sign in</button>
           </form>
-          <p class="small text-body-secondary mt-3 mb-0">Demonstration project: the staff password is given to markers in the team's report.</p>
+          <p class="small text-body-secondary mt-3 mb-0">Demonstration project: the passwords are given to markers in the team's report.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Signed in as a lecturer or course rep -->
+    <section id="member-section" class="container py-5" aria-labelledby="member-title" hidden>
+      <div class="row justify-content-center">
+        <div class="col-12 col-md-9 col-lg-7">
+          <h1 id="member-title" class="h2 fw-bold mb-2" tabindex="-1">You're signed in</h1>
+          <p class="mb-4" id="member-role-line"></p>
+          <div class="card card-body shadow-sm mb-4">
+            <h2 class="h5">What you can do</h2>
+            <ul id="member-abilities" class="mb-0"></ul>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="submit.html">Post a suggestion</a>
+            <a class="btn btn-outline-primary" href="index.html">Go to the Wishlist</a>
+            <button id="member-logout" type="button" class="btn btn-outline-secondary">Sign out</button>
+          </div>
         </div>
       </div>
     </section>
@@ -86,9 +125,38 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
           <a id="export-link" class="btn btn-primary" href="api/admin.php?action=export">Export CSV</a>
-          <button id="logout-btn" type="button" class="btn btn-outline-secondary">Log out</button>
+          <button id="logout-btn" type="button" class="btn btn-outline-secondary">Sign out</button>
         </div>
       </div>
+
+      <!-- Moderation queue: everything waiting for a decision, whatever the filters -->
+      <section id="queue" class="card shadow-sm mb-4 queue-card" aria-labelledby="queue-title">
+        <div class="card-body">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h2 id="queue-title" class="h5 mb-0">Waiting for review <span id="queue-count" class="badge rounded-pill text-bg-warning ms-1">0</span></h2>
+            <button id="queue-refresh" type="button" class="btn btn-sm btn-outline-primary">Refresh</button>
+          </div>
+          <p id="queue-empty" class="text-body-secondary mb-0" hidden>All clear: nothing is waiting for review.</p>
+          <div id="queue-groups" class="queue-groups">
+            <div class="queue-group">
+              <h3 class="h6">New suggestions <span class="text-body-secondary fw-normal" id="queue-posts-count"></span></h3>
+              <ul id="queue-posts" class="queue-list list-unstyled mb-0"></ul>
+            </div>
+            <div class="queue-group">
+              <h3 class="h6">New comments <span class="text-body-secondary fw-normal" id="queue-comments-count"></span></h3>
+              <ul id="queue-comments" class="queue-list list-unstyled mb-0"></ul>
+            </div>
+            <div class="queue-group">
+              <h3 class="h6">Reported, still public <span class="text-body-secondary fw-normal" id="queue-reported-count"></span></h3>
+              <ul id="queue-reported" class="queue-list list-unstyled mb-0"></ul>
+            </div>
+            <div class="queue-group">
+              <h3 class="h6">Unusual voting <span class="text-body-secondary fw-normal">(15+ votes in the last hour)</span> <span class="text-body-secondary fw-normal" id="queue-spikes-count"></span></h3>
+              <ul id="queue-spikes" class="queue-list list-unstyled mb-0"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- Filters -->
       <div id="filters" class="card card-body shadow-sm mb-4" role="group" aria-label="Filters">
@@ -137,6 +205,21 @@
 
           <div class="filter-pair">
             <div>
+              <label for="filter-audience" class="form-label">For</label>
+              <select id="filter-audience" class="form-select form-select-sm">
+                <option value="all">Anyone</option>
+              </select>
+            </div>
+            <div>
+              <label for="filter-author" class="form-label">From</label>
+              <select id="filter-author" class="form-select form-select-sm">
+                <option value="all">Anyone</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="filter-pair">
+            <div>
               <label for="filter-tag" class="form-label">Topic tag</label>
               <select id="filter-tag" class="form-select form-select-sm">
                 <option value="all">All tags</option>
@@ -146,6 +229,8 @@
               <label for="filter-status" class="form-label">Status</label>
               <select id="filter-status" class="form-select form-select-sm">
                 <option value="all">All statuses</option>
+                <option value="pending">Waiting for review</option>
+                <option value="reported">Reported</option>
                 <option value="open">Open</option>
                 <option value="planned">Planned</option>
                 <option value="done">Done</option>
@@ -158,10 +243,12 @@
 
       <!-- Summary -->
       <div class="row g-3 mb-4" id="stat-cards">
-        <div class="col-6 col-lg-3"><div class="stat-card"><span class="stat-label">Suggestions</span><span class="stat-value" id="stat-total">0</span></div></div>
-        <div class="col-6 col-lg-3"><div class="stat-card"><span class="stat-label">Upvotes</span><span class="stat-value" id="stat-votes">0</span></div></div>
-        <div class="col-6 col-lg-3"><div class="stat-card"><span class="stat-label">Planned / Done</span><span class="stat-value" id="stat-progress">0 / 0</span></div></div>
-        <div class="col-6 col-lg-3"><div class="stat-card"><span class="stat-label">Hidden</span><span class="stat-value" id="stat-hidden">0</span></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="stat-card"><span class="stat-label">Suggestions</span><span class="stat-value" id="stat-total">0</span></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="stat-card"><span class="stat-label">Up / down votes</span><span class="stat-value" id="stat-votes">0</span></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="stat-card"><span class="stat-label">Comments</span><span class="stat-value" id="stat-comments">0</span></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="stat-card"><span class="stat-label">Reported</span><span class="stat-value" id="stat-reported">0</span></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="stat-card"><span class="stat-label">Planned / Done</span><span class="stat-value" id="stat-progress">0 / 0</span></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="stat-card"><span class="stat-label">Hidden</span><span class="stat-value" id="stat-hidden">0</span></div></div>
       </div>
 
       <div class="row g-3 mb-4">
@@ -193,9 +280,11 @@
             <thead>
               <tr>
                 <th scope="col">Date</th>
+                <th scope="col">From / For</th>
                 <th scope="col">Category</th>
                 <th scope="col">Suggestion</th>
-                <th scope="col" class="text-end">Votes</th>
+                <th scope="col" class="text-end">Votes <span class="fw-normal">(up / down)</span></th>
+                <th scope="col" class="text-end">Reports</th>
                 <th scope="col">Status</th>
                 <th scope="col"><span class="visually-hidden">Actions</span></th>
               </tr>
@@ -266,8 +355,32 @@
     </div>
   </div>
 
+  <!-- Official reply from the dashboard -->
+  <div class="modal fade" id="staff-reply-modal" tabindex="-1" role="dialog" aria-labelledby="staff-reply-title" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="staff-reply-form" class="modal-content" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="staff-reply-title">Official reply</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <blockquote class="staff-reply-quote mb-3"></blockquote>
+          <label for="staff-reply-text" class="form-label">Reply from Staff <span class="text-body-secondary">(shown on the card)</span></label>
+          <textarea id="staff-reply-text" class="form-control" rows="4" maxlength="500" aria-describedby="staff-reply-error"></textarea>
+          <div id="staff-reply-error" class="invalid-feedback"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="staff-reply-remove" class="btn btn-outline-danger me-auto" hidden>Remove reply</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save reply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-  <script src="assets/js/ui.js?v=20261209-2"></script>
-  <script src="assets/js/admin.js?v=20261209-2"></script>
+  <script src="assets/js/ui.js?v=20261211-1"></script>
+  <script src="assets/js/session.js?v=20261211-1"></script>
+  <script src="assets/js/admin.js?v=20261211-1"></script>
 </body>
 </html>
