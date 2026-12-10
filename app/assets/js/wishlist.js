@@ -1,6 +1,6 @@
 /**
  * assets/js/wishlist.js — Topic Wishlist page: load, filter, sort, search, render. (M3)
- * Category filter and sort ask the server again with fetch(), so there's no page reload.
+ * Category filter, "For" filter and sort ask the server again with fetch(), so there's no page reload.
  * The search box narrows the cards already loaded, as the user types.
  */
 (function () {
@@ -11,6 +11,7 @@
 
   const filterGroup = document.getElementById('category-filters');
   const sortSelect = document.getElementById('sort-select');
+  const audienceSelect = document.getElementById('audience-select');
   const searchInput = document.getElementById('search-input');
   const statusEl = document.getElementById('results-status');
   const emptyState = document.getElementById('empty-state');
@@ -18,14 +19,20 @@
   const loadAlert = document.getElementById('load-alert');
   const retryBtn = document.getElementById('retry-load');
 
-  const state = { category: 'all', sort: 'new', search: '' };
+  const state = { category: 'all', audience: 'all', sort: 'new', search: '' };
+
+  // Fill the "For" filter from the shared list (ui.js)
+  Object.entries(UI.AUDIENCE_LABELS).forEach(([value, label]) => {
+    audienceSelect.append(Object.assign(document.createElement('option'), { value, textContent: label }));
+  });
   let items = [];       // what the server sent for the current category + sort
   let requestId = 0;    // ignore slow responses that arrive after a newer request
 
   function matchesSearch(s) {
     if (!state.search) return true;
     const tagText = (s.tags || []).map((t) => UI.TAG_LABELS[t] || t).join(' ');
-    const text = (s.message + ' ' + (s.module_code || '') + ' ' + tagText).toLowerCase();
+    const replyText = s.reply ? s.reply.text : '';
+    const text = (s.message + ' ' + (s.module_code || '') + ' ' + tagText + ' ' + replyText).toLowerCase();
     return text.includes(state.search);
   }
 
@@ -33,7 +40,9 @@
     const shown = items.filter(matchesSearch);
     const cards = shown.map((s) => {
       const col = UI.buildCard(s);
-      Upvote.attach(col.querySelector('.upvote-btn'), s);
+      const card = col.querySelector('.suggestion-card');
+      Upvote.attach(card, s);
+      Discussion.attach(card, s);
       return col;
     });
     grid.replaceChildren(...cards);
@@ -41,9 +50,10 @@
     emptyState.hidden = shown.length > 0;
     emptyText.textContent = state.search
       ? 'No suggestions match "' + searchInput.value.trim() + '".'
-      : 'No suggestions in this category yet.';
+      : 'No suggestions here yet.';
 
-    const where = state.category === 'all' ? 'all categories' : UI.CATEGORY_LABELS[state.category];
+    let where = state.category === 'all' ? 'all categories' : UI.CATEGORY_LABELS[state.category];
+    if (state.audience !== 'all') where += ', for ' + UI.AUDIENCE_LABELS[state.audience];
     let text = 'Showing ' + shown.length + ' suggestion' + (shown.length === 1 ? '' : 's') + ' in ' + where;
     if (state.search) text += ' matching "' + searchInput.value.trim() + '" (' + items.length + ' in total)';
     statusEl.textContent = text + '.';
@@ -87,6 +97,12 @@
   // Sort dropdown
   sortSelect.addEventListener('change', () => {
     state.sort = sortSelect.value;
+    load();
+  });
+
+  // "For" filter
+  audienceSelect.addEventListener('change', () => {
+    state.audience = audienceSelect.value;
     load();
   });
 
