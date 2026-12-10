@@ -2,9 +2,11 @@
 /**
  * lib/security.php — staff login, rate limiting and content checks.
  *
- *   is_admin() / require_admin()     staff login with a signed cookie (no database)
+ *   current_role() / require_role()  sign-in for staff, lecturers and course reps (signed cookie, no database)
+ *   is_admin() / require_admin()     staff only (moderators)
  *   require_fetch_header()           blocks cross-site form posts (CSRF)
- *   rate_limited() / record_hit()    limits how often one connection can post, vote or log in
+ *   class code + participant_key()   keeps outsiders out; one anonymous voter ID per browser
+ *   rate_limited() / record_hit()    limits how often one connection (or voter) can post, vote or log in
  *   contains_blocked_words()         abusive-word filter
  *   normalise_message()              used to spot duplicate suggestions
  *
@@ -15,7 +17,7 @@ declare(strict_types=1);
 
 // ----- Secret key -----
 // A random key, made once and kept next to the data file (on the Wasmer volume when live).
-// It signs the staff login cookie and scrambles network addresses for rate limiting.
+// It signs the sign-in cookie and scrambles network addresses for rate limiting.
 // It's a .php file so that, even if a browser asks for it, the server runs it and shows nothing.
 function app_secret(): string
 {
@@ -42,37 +44,50 @@ function app_secret(): string
     return $secret;
 }
 
-// ----- Staff login -----
-// The password is never stored, only its hash. Set ADMIN_PASSWORD_HASH on the host to change it:
-//   php -r "echo password_hash('your-new-password', PASSWORD_DEFAULT);"
-const DEFAULT_ADMIN_HASH = '$2y$10$yRtPxg0ZH3x9FCl7nAz75eVbVxCgJOvUolutsljqK9QsBisoWv/Ru';
+// ----- Sign-in for staff, lecturers and course reps -----
+// Three roles, one shared password each. Passwords are never stored, only their hashes.
+// Set these on the host to change them (make a hash with:
+//   php -r "echo password_hash('your-new-password', PASSWORD_DEFAULT);" ):
+//   ADMIN_PASSWORD_HASH     staff: moderate, reply, export
+//   LECTURER_PASSWORD_HASH  lecturers: verified posts and comments, official replies
+//   REP_PASSWORD_HASH       course reps: verified posts and comments
+// The demo passwords are given to markers in the team's report, not written here.
+const ROLE_PASSWORDS = [
+    'staff'    => ['env' => 'ADMIN_PASSWORD_HASH',    'hash' => '$2y$10$yRtPxg0ZH3x9FCl7nAz75eVbVxCgJOvUolutsljqK9QsBisoWv/Ru'],
+    'lecturer' => ['env' => 'LECTURER_PASSWORD_HASH', 'hash' => '$2y$10$TrOz7GKIXgJjF9anrkHpBeFOlzxsNdKrAdyTWm.jKIic4uSb7TjDK'],
+    'rep'      => ['env' => 'REP_PASSWORD_HASH',      'hash' => '$2y$10$G.yNqmusYAd6KBrEcrhooubdWwvdmQOm6MWYm8VBuhlYbAsha03G.'],
+];
 const ADMIN_COOKIE = 'fb_admin';
 const ADMIN_SESSION_SECONDS = 2 * 60 * 60; // 2 hours
 
-function check_admin_password(string $password): bool
+function check_role_password(string $role, string $password): bool
 {
-    $hash = getenv('ADMIN_PASSWORD_HASH') ?: DEFAULT_ADMIN_HASH;
+    if (!isset(ROLE_PASSWORDS[$role])) {
+        return false;
+    }
+    $hash = getenv(ROLE_PASSWORDS[$role]['env']) ?: ROLE_PASSWORDS[$role]['hash'];
     return password_verify($password, $hash);
 }
 
-// Cookie value = expiry . issued-at (milliseconds) . signature.
-// Only the server can make the signature, so the cookie can't be forged or edited.
-function admin_signature(string $expires, string $issued): string
+// Cookie value = role . expiry . issued-at (milliseconds) . signature.
+// Only the server can make the signature, so the cookie can't be forged or edited
+// (changing "rep" to "staff" breaks the signature).
+function login_signature(string $role, string $expires, string $issued): string
 {
-    return hash_hmac('sha256', 'admin|' . $expires . '|' . $issued, app_secret());
+    return hash_hmac('sha256', 'login|' . $role . '|' . $expires . '|' . $issued, app_secret());
 }
 
-// Logging out records the time here. Any login cookie issued before it stops working,
-// so a copied cookie is useless after logout. (One shared staff password, so this
-// logs out every staff browser: fine for this project.)
-function logout_file(): string
+// Signing out records the time for that role. Any cookie for the role issued before it
+// stops working, so a copied cookie is useless after sign-out. (One shared password per
+// role, so this signs out every browser with that role: fine for this project.)
+function logout_file(string $role): string
 {
-    return dirname(DATA_FILE) . '/staff-logout.txt';
+    return dirname(DATA_FILE) . '/logout-' . $role . '.txt';
 }
 
-function last_logout_ms(): int
+function last_logout_ms(string $role): int
 {
-    $raw = @file_get_contents(logout_file());
+    $raw = @file_get_contents(logout_file($role));
     return ($raw !== false && ctype_digit(trim($raw))) ? (int)trim($raw) : 0;
 }
 
@@ -87,11 +102,11 @@ function is_https(): bool
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 }
 
-function set_admin_cookie(): void
+function set_login_cookie(string $role): void
 {
     $expires = (string)(time() + ADMIN_SESSION_SECONDS);
     $issued = now_ms();
-    setcookie(ADMIN_COOKIE, $expires . '.' . $issued . '.' . admin_signature($expires, $issued), [
+    setcookie(ADMIN_COOKIE, $role . '.' . $expires . '.' . $issued . '.' . login_signature($role, $expires, $issued), [
         'expires' => (int)$expires,
         'path' => '/',
         'httponly' => true,      // JavaScript can't read it
@@ -100,27 +115,46 @@ function set_admin_cookie(): void
     ]);
 }
 
-function clear_admin_cookie(): void
+function clear_login_cookie(): void
 {
-    @file_put_contents(logout_file(), now_ms(), LOCK_EX); // revoke every cookie issued so far
+    $role = current_role();
+    if ($role !== null) {
+        @file_put_contents(logout_file($role), now_ms(), LOCK_EX); // revoke this role's cookies issued so far
+    }
     setcookie(ADMIN_COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict']);
+}
+
+/** The checked parts of the sign-in cookie, or null if there is no valid one. */
+function login_parts(): ?array
+{
+    $cookie = $_COOKIE[ADMIN_COOKIE] ?? '';
+    if (!is_string($cookie)) {
+        return null; // e.g. fb_admin[]=x arrives as an array
+    }
+    $parts = explode('.', $cookie);
+    if (count($parts) !== 4 || !isset(ROLE_PASSWORDS[$parts[0]]) || !ctype_digit($parts[1]) || !ctype_digit($parts[2])) {
+        return null;
+    }
+    [$role, $expires, $issued, $signature] = $parts;
+    if ((int)$expires < time() || (int)$issued <= last_logout_ms($role)) {
+        return null; // expired, or issued before that role last signed out
+    }
+    if (!hash_equals(login_signature($role, $expires, $issued), $signature)) {
+        return null;
+    }
+    return ['role' => $role, 'issued' => $issued];
+}
+
+/** 'staff', 'lecturer', 'rep', or null when not signed in. */
+function current_role(): ?string
+{
+    $parts = login_parts();
+    return $parts['role'] ?? null;
 }
 
 function is_admin(): bool
 {
-    $cookie = $_COOKIE[ADMIN_COOKIE] ?? '';
-    if (!is_string($cookie)) {
-        return false; // e.g. fb_admin[]=x arrives as an array
-    }
-    $parts = explode('.', $cookie);
-    if (count($parts) !== 3 || !ctype_digit($parts[0]) || !ctype_digit($parts[1])) {
-        return false;
-    }
-    [$expires, $issued, $signature] = $parts;
-    if ((int)$expires < time() || (int)$issued <= last_logout_ms()) {
-        return false; // expired, or issued before the last logout
-    }
-    return hash_equals(admin_signature($expires, $issued), $signature);
+    return current_role() === 'staff';
 }
 
 function require_admin(): void
@@ -128,6 +162,109 @@ function require_admin(): void
     if (!is_admin()) {
         json_error('Please log in as staff', 401);
     }
+}
+
+/** Refuse unless signed in with one of $roles. */
+function require_role(array $roles): string
+{
+    $role = current_role();
+    if ($role === null || !in_array($role, $roles, true)) {
+        json_error('Please sign in as ' . implode(' or ', array_map(fn($r) => AUTHOR_LABELS[$r] ?? $r, $roles)), 401);
+    }
+    return $role;
+}
+
+/** Who is writing: a verified role, or an anonymous student. */
+function author_role(): string
+{
+    return current_role() ?? 'student';
+}
+
+// ----- Class code: keeps people from outside the course out -----
+// Anyone can READ the Wishlist. To post, vote, comment or report, students enter a class code
+// once (shared in class or on Moodle). The browser then gets an anonymous voter ID in a signed
+// cookie: no name, no email. The server remembers one vote per suggestion per voter ID, so
+// clearing the browser doesn't give a second vote, and new voter IDs are rate limited.
+// Change the code with CLASS_CODE_HASH (the demo code is in the team's report). Changing it signs every
+// browser out of the class at once, because the old code is part of each cookie's signature.
+const DEFAULT_CLASS_CODE_HASH = '$2y$10$4gUhqMkTLtskw58fB4t.5eVf.d4BhB6yWM5k3HflAMTrlyIY54qRC';
+const CLASS_COOKIE = 'fb_class';
+const CLASS_SESSION_SECONDS = 120 * 24 * 60 * 60;   // about a semester
+
+function class_code_hash(): string
+{
+    return getenv('CLASS_CODE_HASH') ?: DEFAULT_CLASS_CODE_HASH;
+}
+
+function check_class_code(string $code): bool
+{
+    return password_verify(trim($code), class_code_hash());
+}
+
+function class_signature(string $voter, string $expires): string
+{
+    return hash_hmac('sha256', 'class|' . $voter . '|' . $expires . '|' . class_code_hash(), app_secret());
+}
+
+function set_class_cookie(): void
+{
+    $voter = bin2hex(random_bytes(12));
+    $expires = (string)(time() + CLASS_SESSION_SECONDS);
+    setcookie(CLASS_COOKIE, $voter . '.' . $expires . '.' . class_signature($voter, $expires), [
+        'expires' => (int)$expires,
+        'path' => '/',
+        'httponly' => true,
+        'samesite' => 'Strict',
+        'secure' => is_https(),
+    ]);
+}
+
+/** The anonymous voter ID from a valid class cookie, or null. */
+function class_voter(): ?string
+{
+    $cookie = $_COOKIE[CLASS_COOKIE] ?? '';
+    if (!is_string($cookie)) {
+        return null;
+    }
+    $parts = explode('.', $cookie);
+    if (count($parts) !== 3 || !ctype_xdigit($parts[0]) || strlen($parts[0]) !== 24 || !ctype_digit($parts[1])) {
+        return null;
+    }
+    [$voter, $expires, $signature] = $parts;
+    if ((int)$expires < time() || !hash_equals(class_signature($voter, $expires), $signature)) {
+        return null;
+    }
+    return $voter;
+}
+
+/**
+ * Who is taking part, as a key for "one vote each": a class member's voter ID,
+ * or a signed-in role. Null for visitors who have neither.
+ */
+function participant_key(): ?string
+{
+    $voter = class_voter();
+    if ($voter !== null) {
+        return 'c:' . $voter;
+    }
+    $login = login_parts();
+    return $login ? 'r:' . $login['role'] . ':' . $login['issued'] : null;
+}
+
+/** Refuse visitors without the class code or a sign-in (401, code "class_code"). */
+function require_participant(): string
+{
+    $key = participant_key();
+    if ($key === null) {
+        json_error('Please enter your class code first. It is shared in class and on Moodle.', 401, 'class_code');
+    }
+    return $key;
+}
+
+/** A short scrambled form of a participant key, safe to store next to the votes. */
+function voter_hash(string $key): string
+{
+    return substr(hash_hmac('sha256', 'voter|' . $key, app_secret()), 0, 16);
 }
 
 // Every change request must come from our own JavaScript, which adds this header.
@@ -162,8 +299,11 @@ function client_key(): string
 // Site-wide caps per time window, shared by everyone (on top of the per-connection limits).
 const GLOBAL_LIMITS = [
     'post'  => 40,   // new suggestions per 10 minutes, whole site
-    'vote'  => 600,  // votes per 10 minutes, whole site
-    'login' => 20,   // wrong staff passwords per 15 minutes, whole site
+    'vote'  => 3000, // votes per hour, whole site
+    'join'  => 300,  // class-code attempts per hour, whole site
+    'login' => 20,   // wrong passwords per 15 minutes, whole site
+    'comment' => 60, // new comments per 10 minutes, whole site
+    'report' => 200, // reports per 10 minutes, whole site
 ];
 
 function ratelimit_file(): string
@@ -206,9 +346,9 @@ function recent_hits(array &$data, string $bucket, string $key, int $window): in
     return count($times);
 }
 
-function rate_limited(string $bucket, int $max, int $window): bool
+function rate_limited(string $bucket, int $max, int $window, ?string $key = null): bool
 {
-    $key = client_key();
+    $key = $key ?? client_key();
     $globalMax = GLOBAL_LIMITS[$bucket] ?? PHP_INT_MAX;
     return (bool)with_ratelimit_file(function (array &$data) use ($bucket, $key, $max, $window, $globalMax) {
         return recent_hits($data, $bucket, $key, $window) >= $max
@@ -216,9 +356,9 @@ function rate_limited(string $bucket, int $max, int $window): bool
     });
 }
 
-function record_hit(string $bucket, int $window): void
+function record_hit(string $bucket, int $window, ?string $key = null): void
 {
-    $key = client_key();
+    $key = $key ?? client_key();
     with_ratelimit_file(function (array &$data) use ($bucket, $key, $window) {
         recent_hits($data, $bucket, $key, $window);
         recent_hits($data, $bucket, '*all*', $window);
@@ -300,4 +440,33 @@ function normalise_message(string $text): string
     $text = strtolower($text);
     $text = preg_replace('/[^a-z0-9]+/', ' ', $text) ?? $text;
     return trim($text);
+}
+
+/**
+ * Check a piece of text someone typed (a suggestion, comment or reply):
+ * HTML tags removed, length between $min and $max, no blocked words.
+ * Returns the clean text, or sends 400 / 422.
+ */
+function clean_user_text($value, int $min, int $max, string $what): string
+{
+    if (!is_string($value)) {
+        json_error($what . ' is required', 400);
+    }
+    $text = trim(strip_tags($value));
+    $len = text_length($text);
+    if ($len < $min || $len > $max) {
+        json_error($what . ' must be between ' . $min . ' and ' . $max . ' characters', 400);
+    }
+    if (contains_blocked_words($text)) {
+        json_error('Please keep it respectful: your ' . strtolower($what) . ' contains a word that is not allowed.', 422);
+    }
+    return $text;
+}
+
+/** The "website" field is hidden from people, so only bots fill it in. */
+function refuse_bots(array $body): void
+{
+    if (isset($body['website']) && (!is_string($body['website']) || !empty(trim($body['website'])))) {
+        json_error('Your post could not be accepted.', 400);
+    }
 }
