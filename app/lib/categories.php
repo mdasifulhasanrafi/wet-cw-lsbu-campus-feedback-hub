@@ -44,6 +44,27 @@ const TAG_LABELS = [
 const TAG_CATEGORY = 'general';
 const MAX_TAGS = 3;
 
+// Who a suggestion is for ("For: Module team" on the card).
+const AUDIENCE_LABELS = [
+    'module'   => 'Module team',
+    'course'   => 'Course leader & team',
+    'it'       => 'Lab & IT support',
+    'library'  => 'Library',
+    'support'  => 'Student support',
+    'estates'  => 'Timetabling & estates',
+    'union'    => "Students' Union",
+    'everyone' => 'Everyone',
+];
+
+// Who posted it ("From: Course Rep" on the card). Students are always anonymous;
+// the other three are verified by signing in (see lib/security.php).
+const AUTHOR_LABELS = [
+    'student'  => 'Anonymous student',
+    'rep'      => 'Course Rep',
+    'lecturer' => 'Lecturer',
+    'staff'    => 'Staff',
+];
+
 /**
  * Check the tags sent with a suggestion. Returns the clean list, or an error message.
  * Rules: only with General / Other, only known tags, no repeats, at most 3.
