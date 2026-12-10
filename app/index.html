@@ -17,17 +17,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261209-2">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261211-1">
 </head>
 <body class="d-flex flex-column min-vh-100">
   <a class="visually-hidden-focusable skip-link" href="#main">Skip to main content</a>
 
-  <div class="topbar">
+  <aside class="topbar" aria-label="Site information">
     <div class="container d-flex flex-wrap justify-content-between gap-2">
       <span>Student demo project · CSI_5_WET Web Technologies</span>
       <a href="https://www.lsbu.ac.uk/">London South Bank University website</a>
     </div>
-  </div>
+  </aside>
 
   <header>
     <nav class="navbar navbar-expand-md navbar-dark bg-brand py-3" aria-label="Main navigation">
@@ -49,6 +49,7 @@
             <li class="nav-item"><a class="nav-link" href="submit.html">Submit</a></li>
             <li class="nav-item"><a class="nav-link" href="about.html">About</a></li>
             <li class="nav-item"><button type="button" class="nav-link btn btn-link" data-bs-toggle="offcanvas" data-bs-target="#how-it-works" aria-controls="how-it-works">How it works</button></li>
+            <li class="nav-item"><a class="nav-link" href="admin.html" data-signin-link>Sign in</a></li>
           </ul>
         </div>
       </div>
@@ -59,7 +60,7 @@
     <section class="hero py-5" aria-labelledby="page-title">
       <div class="container">
         <h1 id="page-title" class="display-6 fw-bold">Topic Wishlist</h1>
-        <p class="lead mb-4">See what students are asking for and upvote the ideas you agree with.</p>
+        <p class="lead mb-4">See what students are asking for, vote on the ideas, and read replies from staff.</p>
         <a class="btn btn-light btn-lg" href="submit.html">Share a suggestion</a>
       </div>
     </section>
@@ -87,10 +88,18 @@
           </div>
 
           <div class="d-flex align-items-center gap-2">
+            <label for="audience-select" class="form-label mb-0 text-nowrap">For</label>
+            <select id="audience-select" class="form-select form-select-sm">
+              <option value="all">Everyone it's for</option>
+            </select>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
             <label for="sort-select" class="form-label mb-0 text-nowrap">Sort by</label>
             <select id="sort-select" class="form-select form-select-sm">
               <option value="new">Newest</option>
               <option value="top">Most upvoted</option>
+              <option value="discussed">Most discussed</option>
             </select>
           </div>
         </div>
@@ -99,6 +108,11 @@
       <div id="load-alert" class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert" hidden>
         <span><strong>Suggestions could not be loaded.</strong> <span class="load-alert-text"></span></span>
         <button type="button" id="retry-load" class="btn btn-sm btn-outline-danger">Try again</button>
+      </div>
+
+      <div id="join-banner" class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 join-banner" hidden>
+        <span><strong>Want to take part?</strong> Enter your class code to post, vote and comment.</span>
+        <button type="button" class="btn btn-sm btn-primary">Enter class code</button>
       </div>
 
       <p id="results-status" class="text-body-secondary small" role="status" aria-live="polite">Loading suggestions…</p>
@@ -121,29 +135,32 @@
         </div>
         <div class="col-12 col-md-5 text-md-end small">
           <a href="https://www.lsbu.ac.uk/">Visit London South Bank University</a>
-          <a class="d-block mt-2 staff-link" href="admin.html">Staff login</a>
+          <a class="d-block mt-2 staff-link" href="admin.html">Sign in: staff, lecturers and course reps</a>
         </div>
       </div>
     </div>
   </footer>
 
   <!-- "How it works" off-canvas panel (opened from the navbar) -->
-  <div class="offcanvas offcanvas-end" tabindex="-1" id="how-it-works" aria-labelledby="how-it-works-title">
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="how-it-works" role="dialog" aria-labelledby="how-it-works-title">
     <div class="offcanvas-header">
       <h2 class="offcanvas-title h5" id="how-it-works-title">How the Feedback Box works</h2>
       <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
     </div>
     <div class="offcanvas-body">
       <ol class="how-steps">
-        <li><strong>Share a suggestion.</strong> Pick the category that fits best, from Lecture Feedback to Support &amp; Wellbeing. For anything else, choose General / Other and tag the topic. Add a module code if it helps.</li>
-        <li><strong>Upvote what matters.</strong> Each student can give every suggestion one +1, so the most wanted topics rise to the top.</li>
-        <li><strong>Watch the status.</strong> Staff mark suggestions as <em>Planned</em> or <em>Done</em> so everyone can see what's happening.</li>
+        <li><strong>Share a suggestion.</strong> Pick a category and who it is for (module team, IT support, library…). For anything else, choose General / Other and tag the topic.</li>
+        <li><strong>A moderator checks it.</strong> Anonymous suggestions and comments appear once a moderator approves them, which keeps the board free of spam and abuse.</li>
+        <li><strong>Vote and discuss.</strong> Give each suggestion one +1 or −1, add a comment, or report a post that breaks the rules.</li>
+        <li><strong>See the answer.</strong> Staff mark suggestions <em>Planned</em> or <em>Done</em>, and lecturers can post an official reply.</li>
       </ol>
+      <h3 class="h6 mt-4">Who posted it?</h3>
+      <p class="small mb-3">Students are always anonymous. Course reps, lecturers and staff sign in, so their posts show a verified badge such as <strong>✓ Course Rep</strong>.</p>
       <h3 class="h6 mt-4">Your privacy</h3>
       <p class="small mb-3">Suggestions are anonymous: we don't ask for your name or email. Please don't include personal details in your message.</p>
       <h3 class="h6">Tips</h3>
       <ul class="small mb-0">
-        <li>Use <em>Most upvoted</em> to see what other students care about most.</li>
+        <li>Use <em>Most upvoted</em> or <em>Most discussed</em> to see what other students care about most.</li>
         <li>Search for a module code, like CSI_5_WET, to find related suggestions.</li>
       </ul>
     </div>
@@ -175,10 +192,117 @@
     </div>
   </div>
 
+
+  <!-- Comments and official reply for one suggestion (filled in by discussion.js) -->
+  <div class="modal fade" id="discussion-modal" tabindex="-1" role="dialog" aria-labelledby="discussion-title" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="discussion-title">Discussion</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <blockquote class="discussion-quote mb-1"></blockquote>
+          <p class="discussion-meta small mb-3"></p>
+          <div class="discussion-reply"></div>
+
+          <form id="reply-form" class="reply-form mb-4" novalidate hidden>
+            <label for="reply-text" class="form-label fw-semibold">Official reply <span class="text-body-secondary fw-normal">(shown on the card)</span></label>
+            <textarea id="reply-text" class="form-control" rows="3" maxlength="500" aria-describedby="reply-text-error"></textarea>
+            <div id="reply-text-error" class="invalid-feedback"></div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button type="submit" class="btn btn-primary btn-sm">Post official reply</button>
+              <button type="button" id="remove-reply" class="btn btn-outline-danger btn-sm" hidden>Remove reply</button>
+            </div>
+          </form>
+
+          <h3 class="h6">Comments</h3>
+          <p id="comment-status" class="small text-body-secondary" role="status" aria-live="polite"></p>
+          <ul id="comment-list" class="comment-list list-unstyled mb-4"></ul>
+
+          <form id="comment-form" class="comment-form" novalidate>
+            <label for="comment-text" class="form-label fw-semibold">Add a comment</label>
+            <p id="comment-posting-as" class="small text-body-secondary mb-2"></p>
+            <textarea id="comment-text" name="message" class="form-control" rows="3" maxlength="300" aria-describedby="comment-posting-as comment-counter comment-text-error"></textarea>
+            <div class="d-flex justify-content-between flex-wrap gap-2">
+              <div id="comment-anon-wrap" class="form-check mt-1" hidden>
+                <input class="form-check-input" type="checkbox" id="comment-anonymous">
+                <label class="form-check-label small" for="comment-anonymous">Comment anonymously</label>
+              </div>
+              <span id="comment-counter" class="form-text ms-auto" aria-live="polite">0 / 300 characters</span>
+            </div>
+            <div id="comment-text-error" class="invalid-feedback"></div>
+            <div class="hp-field" aria-hidden="true">
+              <label for="comment-website">Leave this empty</label>
+              <input id="comment-website" name="website" type="text" tabindex="-1" autocomplete="off">
+            </div>
+            <button type="submit" class="btn btn-primary mt-2">Post comment</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Report a suggestion -->
+  <div class="modal fade" id="report-modal" tabindex="-1" role="dialog" aria-labelledby="report-title" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="report-form" class="modal-content" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="report-title">Report this suggestion</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <blockquote class="report-quote mb-3"></blockquote>
+          <fieldset aria-describedby="report-error">
+            <legend class="form-label fs-6">What is wrong with it?</legend>
+            <div class="form-check"><input class="form-check-input" type="radio" name="reason" id="reason-spam" value="spam"><label class="form-check-label" for="reason-spam">Spam or advertising</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="reason" id="reason-offensive" value="offensive"><label class="form-check-label" for="reason-offensive">Offensive or unkind</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="reason" id="reason-personal" value="personal"><label class="form-check-label" for="reason-personal">Names or personal details</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="reason" id="reason-wrong-place" value="wrong-place"><label class="form-check-label" for="reason-wrong-place">Wrong category or not feedback</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="reason" id="reason-other" value="other"><label class="form-check-label" for="reason-other">Something else</label></div>
+          </fieldset>
+          <p id="report-error" class="text-danger small mt-2 mb-0" aria-live="polite"></p>
+          <p class="small text-body-secondary mt-2 mb-0">Reports are anonymous. After three reports a post is taken down until a moderator checks it.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Send report</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- Class code: needed to post, vote, comment and report (join.js) -->
+  <div class="modal fade" id="join-modal" tabindex="-1" role="dialog" aria-labelledby="join-title" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="join-form" class="modal-content" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="join-title">Enter your class code</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p id="join-help">Anyone can read the Wishlist. To post, vote, comment or report, enter the class code shared in class and on Moodle. It keeps people outside the course out. You stay anonymous: we never ask for your name.</p>
+          <label for="class-code" class="form-label">Class code</label>
+          <input id="class-code" name="code" type="text" class="form-control" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required aria-describedby="join-help class-code-error">
+          <div id="class-code-error" class="invalid-feedback"></div>
+          <p class="small text-body-secondary mt-3 mb-0">Course rep, lecturer or staff? <a href="admin.html">Sign in</a> instead.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-  <script src="assets/js/api.js?v=20261209-2"></script>
-  <script src="assets/js/ui.js?v=20261209-2"></script>
-  <script src="assets/js/upvote.js?v=20261209-2"></script>
-  <script src="assets/js/wishlist.js?v=20261209-2"></script>
+  <script src="assets/js/api.js?v=20261211-1"></script>
+  <script src="assets/js/ui.js?v=20261211-1"></script>
+  <script src="assets/js/session.js?v=20261211-1"></script>
+  <script src="assets/js/join.js?v=20261211-1"></script>
+  <script src="assets/js/upvote.js?v=20261211-1"></script>
+  <script src="assets/js/discussion.js?v=20261211-1"></script>
+  <script src="assets/js/wishlist.js?v=20261211-1"></script>
 </body>
 </html>
