@@ -33,6 +33,8 @@
   const memberSection = document.getElementById('member-section');
   const dashboard = document.getElementById('dashboard');
   const loginForm = document.getElementById('login-form');
+  const emailInput = document.getElementById('admin-email');
+  const emailError = document.getElementById('admin-email-error');
   const passwordInput = document.getElementById('admin-password');
   const passwordError = document.getElementById('admin-password-error');
 
@@ -152,7 +154,7 @@
 
   function setNavLink(info) {
     document.querySelectorAll('[data-signin-link]').forEach((link) => {
-      link.textContent = info && info.loggedIn ? info.roleLabel : 'Sign in';
+      link.textContent = info && info.loggedIn ? (info.name || info.roleLabel) : 'Sign in';
       if (info && info.loggedIn) {
         link.append(Object.assign(document.createElement('span'), { className: 'nav-verified', textContent: ' ✓' }));
         link.lastChild.setAttribute('aria-hidden', 'true');
@@ -170,9 +172,10 @@
     if (role === 'staff') {
       loadDashboard();
     } else if (role) {
-      document.getElementById('member-title').textContent = 'You\'re signed in as ' + info.roleLabel;
+      document.getElementById('member-title').textContent = 'You\'re signed in as ' + (info.name || info.roleLabel);
       document.getElementById('member-role-line').textContent =
-        'Students stay anonymous. Your posts carry a verified badge so everyone knows they come from a ' + info.roleLabel.toLowerCase() + '.';
+        (info.email ? info.email + ' · ' + info.roleLabel + '. ' : '') +
+        'Students stay anonymous. Your posts show your name and a verified badge so everyone knows they come from a ' + info.roleLabel.toLowerCase() + '.';
       document.getElementById('member-abilities').replaceChildren(...(ABILITIES[role] || []).map((t) => el('li', null, t)));
     } else {
       passwordInput.value = '';
@@ -181,30 +184,40 @@
 
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const role = loginForm.querySelector('input[name="role"]:checked').value;
+    const email = emailInput.value.trim();
     const password = passwordInput.value;
-    if (!password) {
-      passwordInput.classList.add('is-invalid');
-      passwordError.textContent = 'Please enter the password.';
-      passwordInput.focus();
+    const emailProblem = !email ? 'Please enter your university email.'
+      : (!emailInput.checkValidity() ? 'Please enter an email address like name@lsbu.ac.uk.' : '');
+    emailInput.classList.toggle('is-invalid', emailProblem !== '');
+    emailError.textContent = emailProblem;
+    const passwordProblem = password ? '' : 'Please enter your password.';
+    passwordInput.classList.toggle('is-invalid', passwordProblem !== '');
+    passwordError.textContent = passwordProblem;
+    if (emailProblem || passwordProblem) {
+      (emailProblem ? emailInput : passwordInput).focus();
       return;
     }
     const button = loginForm.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
-      const info = await post(API + '?action=login', { role, password });
+      const info = await post(API + '?action=login', { email, password });
       passwordInput.classList.remove('is-invalid');
       passwordError.textContent = '';
       show(info);
-      UI.showToast('Signed in as ' + info.roleLabel + '.');
+      UI.showToast('Signed in as ' + (info.name || info.roleLabel) + ' (' + info.roleLabel + ').');
       if (info.role !== 'staff') document.getElementById('member-title').focus();
     } catch (err) {
       passwordInput.classList.add('is-invalid');
-      passwordError.textContent = err.status === 401 ? 'That password is not right for this role.' : err.message;
+      passwordError.textContent = err.status === 401 ? 'That email and password don\'t match an account.' : err.message;
       passwordInput.select();
     } finally {
       button.disabled = false;
     }
+  });
+
+  emailInput.addEventListener('input', () => {
+    emailInput.classList.remove('is-invalid');
+    emailError.textContent = '';
   });
 
   passwordInput.addEventListener('input', () => {
@@ -219,7 +232,7 @@
       /* the cookie runs out anyway */
     }
     show(null);
-    passwordInput.focus();
+    emailInput.focus();
     UI.showToast('Signed out.');
   }
   document.getElementById('logout-btn').addEventListener('click', signOut);
@@ -397,7 +410,7 @@
       const when = el('td', 'text-nowrap small', formatWhen(s.created_at));
 
       const who = el('td', 'small');
-      who.append(UI.authorBadge(s.author), el('span', 'd-block text-body-secondary', 'For ' + (UI.AUDIENCE_LABELS[s.audience] || 'Everyone')));
+      who.append(UI.authorBadge(s.author, s.author_name), el('span', 'd-block text-body-secondary', 'For ' + (UI.AUDIENCE_LABELS[s.audience] || 'Everyone')));
 
       const cat = el('td', 'small', UI.CATEGORY_LABELS[s.category] || s.category);
       if (s.module_code) cat.append(el('span', 'd-block text-body-secondary', s.module_code));
@@ -500,7 +513,7 @@
   }
 
   function postMeta(s, extra) {
-    const nodes = [UI.authorBadge(s.author), document.createTextNode(' · For ' + (UI.AUDIENCE_LABELS[s.audience] || 'Everyone')
+    const nodes = [UI.authorBadge(s.author, s.author_name), document.createTextNode(' · For ' + (UI.AUDIENCE_LABELS[s.audience] || 'Everyone')
       + ' · ' + (UI.CATEGORY_LABELS[s.category] || s.category) + ' · ' + formatWhen(s.created_at))];
     if (extra) nodes.push(el('strong', 'text-danger', ' · ' + extra));
     return nodes;
@@ -525,7 +538,7 @@
       ]));
 
     fillGroup('queue-comments', 'queue-comments-count', q.comments, (c) => {
-      const meta = [UI.authorBadge(c.author), document.createTextNode(' · ' + formatWhen(c.created_at) + ' · on “' + c.suggestion + '”')];
+      const meta = [UI.authorBadge(c.author, c.author_name), document.createTextNode(' · ' + formatWhen(c.created_at) + ' · on “' + c.suggestion + '”')];
       return queueItem(c.message, meta, [
         smallButton('Approve', 'btn-success', () => moderateComment(c, 'visible'), 'comment'),
         smallButton('Hide', 'btn-outline-danger', () => moderateComment(c, 'hidden'), 'comment'),

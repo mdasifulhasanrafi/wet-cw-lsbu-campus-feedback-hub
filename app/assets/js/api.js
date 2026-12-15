@@ -67,6 +67,11 @@
     return request('suggestions.php?' + params.toString(), { method: 'GET' });
   }
 
+  /** Status, votes and reply for the visitor's own suggestions (ids saved on this device). */
+  function mySuggestions(ids) {
+    return request('suggestions.php?mine=' + encodeURIComponent(ids.join(',')), { method: 'GET' });
+  }
+
   function createSuggestion({ category, audience, module_code, message, tags, website, anonymous }) {
     // website is the hidden bot-trap field: always empty for real people
     return post('suggestions.php', {
@@ -110,5 +115,5 @@
     return post('status.php', { id, status });
   }
 
-  window.Api = { getSuggestions, createSuggestion, vote, upvote, report, getComments, addComment, reply, removeReply, session, setStatus };
+  window.Api = { getSuggestions, mySuggestions, createSuggestion, vote, upvote, report, getComments, addComment, reply, removeReply, session, setStatus };
 })();

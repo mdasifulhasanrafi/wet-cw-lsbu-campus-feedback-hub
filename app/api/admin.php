@@ -3,9 +3,9 @@
  * api/admin.php — sign-in for every role, and the staff dashboard's API.
  *
  *   Anyone:
- *   GET  ?action=session                     → {loggedIn, role, roleLabel}
- *   POST ?action=login   {role, password}    → {loggedIn: true, role, roleLabel}   (5 wrong tries = 15 min wait)
- *        role: staff | lecturer | rep
+ *   GET  ?action=session                     → {loggedIn, role, roleLabel, name, email}
+ *   POST ?action=login   {email, password}   → {loggedIn: true, role, roleLabel, name, email}   (5 wrong tries = 15 min wait)
+ *        accounts are in lib/users.php (staff | lecturer | rep)
  *   POST ?action=logout                      → {loggedIn: false}
  *   POST ?action=join    {code}              → {classMember: true}   class code for students (10 tries an hour)
  *
@@ -42,7 +42,7 @@ $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action']
 
 try {
     if ($method === 'GET' && $action === 'session') {
-        json_ok(session_info(current_role()));
+        json_ok(session_info(current_user()));
     }
 
     if ($method === 'POST' && $action === 'login') {
@@ -52,17 +52,21 @@ try {
             json_error('Too many wrong passwords. Please wait 15 minutes.', 429);
         }
         $body = read_json_body();
-        $role = isset($body['role']) && is_string($body['role']) ? $body['role'] : 'staff';
-        if (!isset(ROLE_PASSWORDS[$role])) {
-            json_error('Please choose who you are signing in as', 400);
-        }
+        $email = isset($body['email']) && is_string($body['email']) ? trim($body['email']) : '';
         $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
-        if (empty($password) || !check_role_password($role, $password)) {
-            record_hit('login', LOGIN_WINDOW);
-            json_error('Wrong password', 401);
+        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
+            json_error('Please enter your university email address', 400);
         }
-        set_login_cookie($role);
-        json_ok(session_info($role));
+        if (empty($password) || strlen($password) > 200) {
+            json_error('Please enter your password', 400);
+        }
+        $user = check_login($email, $password);
+        if ($user === null) {
+            record_hit('login', LOGIN_WINDOW);
+            json_error('Wrong email or password', 401); // never says which, so emails can't be guessed
+        }
+        set_login_cookie($user);
+        json_ok(session_info($user));
     }
 
     if ($method === 'POST' && $action === 'join') {
@@ -201,13 +205,16 @@ try {
 
 // ----- Helpers -----
 
-function session_info(?string $role): array
+function session_info(?array $user): array
 {
     $member = class_voter() !== null;
+    $role = $user['role'] ?? null;
     return [
-        'loggedIn'    => $role !== null,
+        'loggedIn'    => $user !== null,
         'role'        => $role,
         'roleLabel'   => $role !== null ? AUTHOR_LABELS[$role] : null,
+        'name'        => $user['name'] ?? null,
+        'email'       => $user['email'] ?? null,
         'classMember' => $member,
         // may post, vote, comment and report
         'canTakePart' => $member || $role !== null,
@@ -400,7 +407,7 @@ function send_csv(array $items, array $f): void
         fputcsv($out, [
             $when->format('Y-m-d'),
             $when->format('H:i'),
-            AUTHOR_LABELS[$s['author']] ?? $s['author'],
+            (AUTHOR_LABELS[$s['author']] ?? $s['author']) . (!empty($s['author_name']) ? ' (' . $s['author_name'] . ')' : ''),
             AUDIENCE_LABELS[$s['audience']] ?? $s['audience'],
             CATEGORY_LABELS[$s['category']] ?? $s['category'],
             implode('; ', array_map(fn($t) => TAG_LABELS[$t] ?? $t, $s['tags'])),
@@ -410,7 +417,7 @@ function send_csv(array $items, array $f): void
             (int)$s['downvotes'],
             (int)$s['reports'],
             count(array_filter($s['comments'], fn($c) => $c['status'] === 'visible')),
-            $s['reply'] ? safe_cell((AUTHOR_LABELS[$s['reply']['role']] ?? '') . ': ' . $s['reply']['text']) : '',
+            $s['reply'] ? safe_cell((AUTHOR_LABELS[$s['reply']['role']] ?? '') . (!empty($s['reply']['name']) ? ' (' . $s['reply']['name'] . ')' : '') . ': ' . $s['reply']['text']) : '',
             ucfirst($s['status']),
             $s['id'],
         ], ',', '"', '');

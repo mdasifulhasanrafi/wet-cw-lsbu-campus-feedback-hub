@@ -35,6 +35,7 @@ if (empty($body['remove'])) {
     $reply = [
         'text' => clean_user_text($body['text'], REPLY_MIN, REPLY_MAX, 'Reply'),
         'role' => $role,
+        'name' => author_name(),   // who wrote it, from their account
         'at'   => gmdate('c'),
     ];
 }

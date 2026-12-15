@@ -4,7 +4,7 @@
  *   UI.showError(text)       error modal (role="alertdialog")
  *   UI.buildCard(s, opts)    one suggestion card, built with textContent only
  *   UI.setStatusBadge(b, st) show pending / open / planned / done on a badge
- *   UI.authorBadge(role)     "Anonymous student" or a verified "✓ Course Rep" badge
+ *   UI.authorBadge(role, name) "Anonymous student", or a name and a verified "✓ Course Rep" badge
  *   UI.formatDate(iso)
  *
  * User text is ALWAYS inserted with textContent, never innerHTML (XSS safe).
@@ -71,14 +71,17 @@
     badge.textContent = STATUS_LABELS[status] || status;
   }
 
-  /** "Anonymous student" as plain text, or a verified role badge. */
-  function authorBadge(role) {
+  /** "Anonymous student" as plain text, or the person's name and a verified role badge. */
+  function authorBadge(role, name) {
     if (!role || role === 'student') return el('span', 'author-plain', AUTHOR_LABELS.student);
     const badge = el('span', 'author-badge author-' + role);
     const tick = el('span', null, '✓ ');
     tick.setAttribute('aria-hidden', 'true');
     badge.append(tick, document.createTextNode(AUTHOR_LABELS[role] || role), el('span', 'visually-hidden', ' (verified)'));
-    return badge;
+    if (!name) return badge;
+    const who = el('span', 'author-named');
+    who.append(el('span', 'author-name', name), document.createTextNode(' '), badge);
+    return who;
   }
 
   function showToast(text) {
@@ -103,7 +106,7 @@
     if (!reply || !reply.text) return null;
     const box = el('div', 'official-reply');
     const label = el('p', 'official-reply-label');
-    label.append(document.createTextNode('Reply from '), authorBadge(reply.role));
+    label.append(document.createTextNode('Reply from '), authorBadge(reply.role, reply.name));
     box.append(label, el('p', 'official-reply-text', reply.text));
     return box;
   }
@@ -134,7 +137,7 @@
 
     // Who posted it, and who it is for
     const meta = el('p', 'card-meta');
-    meta.append(el('span', 'meta-key', 'From '), authorBadge(s.author),
+    meta.append(el('span', 'meta-key', 'From '), authorBadge(s.author, s.author_name),
       el('span', 'meta-sep', ' · '), el('span', 'meta-key', 'For '), el('span', 'meta-value', AUDIENCE_LABELS[s.audience] || 'Everyone'));
 
     const message = el('p', 'card-text suggestion-message', s.message);

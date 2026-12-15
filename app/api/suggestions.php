@@ -3,6 +3,10 @@
  * api/suggestions.php
  *   GET  ?category=<category>|all  &audience=<audience>|all  &sort=top|new|discussed
  *        → 200 [suggestions]   (only approved ones: open, planned, done)
+ *   GET  ?mine=<id>,<id>,...   (up to 20 ids the browser saved when it posted them)
+ *        → 200 [{id, status, upvotes, downvotes, comment_count, reply}]
+ *        Lets a student follow their own posts, including ones still waiting for review.
+ *        It never sends the message text, so a guessed id shows nothing private.
  *   POST {category, audience, module_code?, message, tags?}
  *        → 201 suggestion      (students: status "pending" until a moderator approves it;
  *                               signed-in course reps, lecturers and staff: live at once,
@@ -26,6 +30,7 @@ const MSG_MAX = 500;
 const MODULE_PATTERN = '/^[A-Z]{3}_\d_[A-Z]{2,5}$/';
 const POST_LIMIT = 10;          // suggestions per connection...
 const POST_WINDOW = 10 * 60;    // ...per 10 minutes
+const MINE_MAX = 20;            // ids per "My suggestions" request
 
 $method = require_method(['GET', 'POST']);
 
@@ -51,6 +56,10 @@ function query_value(string $name, string $default): string
 
 function handle_get(): void
 {
+    if (isset($_GET['mine'])) {
+        handle_mine();
+        return;
+    }
     $category = query_value('category', 'all');
     $audience = query_value('audience', 'all');
     $sort     = query_value('sort', 'new');
@@ -90,6 +99,38 @@ function handle_get(): void
     });
 
     json_ok($items);
+}
+
+/** Status of the visitor's own suggestions, by id (no message text is sent back). */
+function handle_mine(): void
+{
+    $raw = is_string($_GET['mine']) ? $_GET['mine'] : '';
+    $ids = array_values(array_unique(array_filter(explode(',', $raw), 'strlen')));
+    if (empty($ids) || count($ids) > MINE_MAX) {
+        json_error('Send between 1 and ' . MINE_MAX . ' suggestion ids', 400);
+    }
+    foreach ($ids as $id) {
+        if (!preg_match('/^s_[a-z0-9]{8,20}$/', $id)) {
+            json_error('Invalid suggestion id', 400);
+        }
+    }
+    $wanted = array_flip($ids);
+    $found = [];
+    foreach (read_all() as $s) {
+        if (!isset($wanted[$s['id']])) {
+            continue;
+        }
+        $view = public_view($s);
+        $found[] = [
+            'id'            => $s['id'],
+            'status'        => $view['status'],
+            'upvotes'       => (int)$view['upvotes'],
+            'downvotes'     => (int)$view['downvotes'],
+            'comment_count' => $view['comment_count'],
+            'reply'         => $view['reply'],
+        ];
+    }
+    json_ok($found);
 }
 
 function handle_post(): void
@@ -167,6 +208,7 @@ function handle_post(): void
         // Anonymous posts wait for a moderator; verified roles go live straight away
         'status'      => $author === 'student' ? 'pending' : 'open',
         'author'      => $author,
+        'author_name' => $author === 'student' ? null : author_name(), // students stay anonymous
         'audience'    => $audience,
         'reports'     => 0,
         'reply'       => null,

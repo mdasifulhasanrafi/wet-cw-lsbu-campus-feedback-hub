@@ -158,6 +158,18 @@
                   },
                   "at": {
                     "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      }
+                    ]
                   }
                 }
               }
@@ -203,6 +215,18 @@
                     "visible",
                     "hidden"
                   ]
+                },
+                "author_name": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  ]
                 }
               }
             }
@@ -247,6 +271,18 @@
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
             }
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            ]
           }
         }
       }

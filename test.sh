@@ -3,7 +3,8 @@
 #   bash test.sh http://localhost:8000
 # The same script runs on GitHub before every deployment.
 #
-# Most checks need the class code and the three passwords (they are in the team's report):
+# Most checks need the class code and the three demo accounts' passwords (they are in the team's report).
+# The accounts' emails are in app/lib/users.php:
 #   CLASS_TEST_CODE='…' ADMIN_TEST_PASSWORD='…' LECTURER_TEST_PASSWORD='…' REP_TEST_PASSWORD='…' \
 #     bash test.sh http://localhost:8000
 # Without them, only the public checks run. Test posts are deleted again at the end.
@@ -14,6 +15,9 @@ CLASS_CODE="$CLASS_TEST_CODE"
 STAFF_PW="$ADMIN_TEST_PASSWORD"
 LECTURER_PW="$LECTURER_TEST_PASSWORD"
 REP_PW="$REP_TEST_PASSWORD"
+STAFF_EMAIL="staff@demo.lsbu.ac.uk"
+LECTURER_EMAIL="lecturer@demo.lsbu.ac.uk"
+REP_EMAIL="rep@demo.lsbu.ac.uk"
 
 # Becomes 1 if any check fails.
 failed=0
@@ -95,6 +99,11 @@ if echo "$NEW" | grep -q '"status":"pending"'; then pass "student post waits for
 if echo "$NEW" | grep -q '"author":"student"'; then pass "student post is anonymous"; else fail "student post is anonymous ($NEW)"; fi
 NEW_ID=$(echo "$NEW" | id_of)
 if call "$OUTSIDER" "$BASE/api/suggestions.php" | grep -q "$UNIQUE"; then fail "pending post is not public"; else pass "pending post is not public"; fi
+MINE=$(call "$OUTSIDER" "$BASE/api/suggestions.php?mine=$NEW_ID")
+if echo "$MINE" | grep -q '"status":"pending"' && ! echo "$MINE" | grep -q "$UNIQUE"; then pass "my suggestions: status shown, text not sent"; else fail "my suggestions: status shown, text not sent ($MINE)"; fi
+check "my suggestions: bad id refused"   400 "$OUTSIDER" "$BASE/api/suggestions.php?mine=../data"
+check "my suggestions: too many ids"     400 "$OUTSIDER" "$BASE/api/suggestions.php?mine=$(seq -f 's_aaaaaaaaa%02g' -s, 1 21)"
+check "my suggestions: array refused"    400 "$OUTSIDER" "$BASE/api/suggestions.php?mine[]=x"
 check "can't vote on a pending post" 404 "$STUDENT" -X POST "${JSON[@]}" -d "{\"id\":\"$NEW_ID\"}" "$BASE/api/upvote.php"
 check "refuse a duplicate"          409 "$STUDENT" -X POST "${JSON[@]}" -d "{\"category\":\"lab\",\"audience\":\"it\",\"message\":\"$UNIQUE\"}" "$BASE/api/suggestions.php"
 check "audience is required"        400 "$STUDENT" -X POST "${JSON[@]}" -d '{"category":"lab","message":"No audience given in this one"}' "$BASE/api/suggestions.php"
@@ -123,16 +132,18 @@ check "tags as an object refused"   400 "$STUDENT" -X POST "${JSON[@]}" -d '{"ca
 check "reject invalid JSON"         400 "$STUDENT" -X POST "${JSON[@]}" -d '{oops' "$BASE/api/suggestions.php"
 
 # ----- Course rep: verified post, live at once -----
-check "wrong rep password refused"  401 "$REP" -X POST "${JSON[@]}" -d '{"role":"rep","password":"not-the-password"}' "$BASE/api/admin.php?action=login"
-check "course rep signs in"         200 "$REP" -X POST "${JSON[@]}" -d "{\"role\":\"rep\",\"password\":\"$REP_PW\"}" "$BASE/api/admin.php?action=login"
+check "wrong rep password refused"  401 "$REP" -X POST "${JSON[@]}" -d "{\"email\":\"$REP_EMAIL\",\"password\":\"not-the-password\"}" "$BASE/api/admin.php?action=login"
+check "course rep signs in"         200 "$REP" -X POST "${JSON[@]}" -d "{\"email\":\"$REP_EMAIL\",\"password\":\"$REP_PW\"}" "$BASE/api/admin.php?action=login"
+if call "$REP" "$BASE/api/admin.php?action=session" | grep -q '"name":"BSc IT Course Rep"'; then pass "session shows the rep's name"; else fail "session shows the rep's name"; fi
 REP_MSG="Rep test suggestion $STAMP"
 REP_NEW=$(call "$REP" -X POST "${JSON[@]}" -d "{\"category\":\"lecture\",\"audience\":\"module\",\"message\":\"$REP_MSG\"}" "$BASE/api/suggestions.php")
 if echo "$REP_NEW" | grep -q '"author":"rep"' && echo "$REP_NEW" | grep -q '"status":"open"'; then pass "rep post is verified and live"; else fail "rep post is verified and live ($REP_NEW)"; fi
+if echo "$REP_NEW" | grep -q '"author_name":"BSc IT Course Rep"'; then pass "rep post shows their name"; else fail "rep post shows their name ($REP_NEW)"; fi
 REP_ID=$(echo "$REP_NEW" | id_of)
 check "rep can't moderate"          401 "$REP" "$BASE/api/admin.php?action=list"
 check "rep can't write official reply" 401 "$REP" -X POST "${JSON[@]}" -d "{\"id\":\"$REP_ID\",\"text\":\"Not allowed\"}" "$BASE/api/reply.php"
 ANON=$(call "$REP" -X POST "${JSON[@]}" -d "{\"category\":\"lecture\",\"audience\":\"module\",\"message\":\"Rep posting anonymously $STAMP\",\"anonymous\":true}" "$BASE/api/suggestions.php")
-if echo "$ANON" | grep -q '"author":"student"'; then pass "rep can post anonymously"; else fail "rep can post anonymously ($ANON)"; fi
+if echo "$ANON" | grep -q '"author":"student"' && echo "$ANON" | grep -q '"author_name":null'; then pass "rep can post anonymously (no name)"; else fail "rep can post anonymously (no name) ($ANON)"; fi
 ANON_ID=$(echo "$ANON" | id_of)
 REP_COMMENT=$(call "$REP" -X POST "${JSON[@]}" -d "{\"id\":\"$REP_ID\",\"message\":\"Rep comment $STAMP\"}" "$BASE/api/comments.php")
 if echo "$REP_COMMENT" | grep -q '"pending":false'; then pass "rep comment appears at once"; else fail "rep comment appears at once ($REP_COMMENT)"; fi
@@ -159,7 +170,7 @@ check "report a suggestion"         200 "$STUDENT" -X POST "${JSON[@]}" -d "{\"i
 check "second report refused (409)" 409 "$STUDENT" -X POST "${JSON[@]}" -d "{\"id\":\"$REP_ID\",\"reason\":\"spam\"}" "$BASE/api/report.php"
 
 # ----- Lecturer: official reply -----
-check "lecturer signs in"           200 "$LECTURER" -X POST "${JSON[@]}" -d "{\"role\":\"lecturer\",\"password\":\"$LECTURER_PW\"}" "$BASE/api/admin.php?action=login"
+check "lecturer signs in"           200 "$LECTURER" -X POST "${JSON[@]}" -d "{\"email\":\"$LECTURER_EMAIL\",\"password\":\"$LECTURER_PW\"}" "$BASE/api/admin.php?action=login"
 check "lecturer writes official reply" 200 "$LECTURER" -X POST "${JSON[@]}" -d "{\"id\":\"$REP_ID\",\"text\":\"Thanks, we will do this from next week.\"}" "$BASE/api/reply.php"
 if call "$OUTSIDER" "$BASE/api/suggestions.php" | grep -q 'we will do this from next week'; then pass "official reply is public"; else fail "official reply is public"; fi
 check "block abusive reply"         422 "$LECTURER" -X POST "${JSON[@]}" -d "{\"id\":\"$REP_ID\",\"text\":\"this is bullshit\"}" "$BASE/api/reply.php"
@@ -171,8 +182,10 @@ check "lecturer cookie dead after sign-out" 401 "$LECTURER" -X POST "${JSON[@]}"
 check "status needs staff login"    401 "$OUTSIDER" -X POST "${JSON[@]}" -d "{\"id\":\"$NEW_ID\",\"status\":\"planned\"}" "$BASE/api/status.php"
 check "queue needs login"           401 "$OUTSIDER" "$BASE/api/admin.php?action=queue"
 check "export needs login"          401 "$OUTSIDER" "$BASE/api/admin.php?action=export"
-check "wrong password refused"      401 "$OUTSIDER" -X POST "${JSON[@]}" -d '{"role":"staff","password":"not-the-password"}' "$BASE/api/admin.php?action=login"
-check "unknown role refused"        400 "$OUTSIDER" -X POST "${JSON[@]}" -d '{"role":"dean","password":"x"}' "$BASE/api/admin.php?action=login"
+check "wrong password refused"      401 "$OUTSIDER" -X POST "${JSON[@]}" -d "{\"email\":\"$STAFF_EMAIL\",\"password\":\"not-the-password\"}" "$BASE/api/admin.php?action=login"
+check "unknown email refused"       401 "$OUTSIDER" -X POST "${JSON[@]}" -d '{"email":"dean@demo.lsbu.ac.uk","password":"x"}' "$BASE/api/admin.php?action=login"
+check "not an email refused"        400 "$OUTSIDER" -X POST "${JSON[@]}" -d '{"email":"staff","password":"x"}' "$BASE/api/admin.php?action=login"
+check "email as array refused"      400 "$OUTSIDER" -X POST "${JSON[@]}" -d '{"email":["a@b.co"],"password":"x"}' "$BASE/api/admin.php?action=login"
 check "reply needs a sign-in"       401 "$OUTSIDER" -X POST "${JSON[@]}" -d "{\"id\":\"$REP_ID\",\"text\":\"Hello\"}" "$BASE/api/reply.php"
 
 # ----- The template's api.php passes requests to the same API -----
@@ -181,7 +194,7 @@ check "api.php validates input"     400 "$STUDENT" -X POST "${JSON[@]}" -d '{"na
 check "api.php reads comments"      200 "$OUTSIDER" "$BASE/api.php?action=comments&id=$REP_ID"
 
 # ----- Staff: moderation -----
-check "staff login"                 200 "$STAFF" -X POST "${JSON[@]}" -d "{\"role\":\"staff\",\"password\":\"$STAFF_PW\"}" "$BASE/api/admin.php?action=login"
+check "staff login (email any case)" 200 "$STAFF" -X POST "${JSON[@]}" -d "{\"email\":\"Staff@Demo.LSBU.ac.uk\",\"password\":\"$STAFF_PW\"}" "$BASE/api/admin.php?action=login"
 QUEUE=$(call "$STAFF" "$BASE/api/admin.php?action=queue")
 if echo "$QUEUE" | grep -q "$UNIQUE" && echo "$QUEUE" | grep -q "Student comment $STAMP"; then pass "review queue lists new posts and comments"; else fail "review queue lists new posts and comments"; fi
 check "approve the student post"    200 "$STAFF" -X POST "${JSON[@]}" -d "{\"id\":\"$NEW_ID\",\"status\":\"open\"}" "$BASE/api/status.php"

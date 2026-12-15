@@ -550,6 +550,14 @@ code {
   color: #4a5568;
 }
 .meta-value,
+.mine-note {
+  color: var(--bs-secondary-color);
+  border-top: 1px solid var(--bs-border-color);
+  padding-top: 0.5rem;
+}
+.author-name {
+  font-weight: 600;
+}
 .author-plain {
   font-weight: 600;
   color: var(--ink);
@@ -664,9 +672,6 @@ code {
 }
 
 /* Sign-in page */
-.role-options .form-check {
-  margin-bottom: 0.5rem;
-}
 .nav-verified {
   color: var(--accent);
   font-weight: 700;

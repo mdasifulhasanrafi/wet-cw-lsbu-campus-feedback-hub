@@ -2,7 +2,9 @@
 /**
  * lib/security.php — staff login, rate limiting and content checks.
  *
- *   current_role() / require_role()  sign-in for staff, lecturers and course reps (signed cookie, no database)
+ *   current_user() / current_role()  sign-in for staff, lecturers and course reps (accounts in lib/users.php,
+ *                                    signed cookie, no database)
+ *   require_role()                   refuse unless signed in with one of these roles
  *   is_admin() / require_admin()     staff only (moderators)
  *   require_fetch_header()           blocks cross-site form posts (CSRF)
  *   class code + participant_key()   keeps outsiders out; one anonymous voter ID per browser
@@ -45,49 +47,74 @@ function app_secret(): string
 }
 
 // ----- Sign-in for staff, lecturers and course reps -----
-// Three roles, one shared password each. Passwords are never stored, only their hashes.
-// Set these on the host to change them (make a hash with:
+// Each person has their own account in lib/users.php: email, name, role and a password hash.
+// Passwords are never stored, only their hashes. On the host, a role's hash can be replaced
+// (CI does this with random test passwords). Make a hash with:
 //   php -r "echo password_hash('your-new-password', PASSWORD_DEFAULT);" ):
-//   ADMIN_PASSWORD_HASH     staff: moderate, reply, export
-//   LECTURER_PASSWORD_HASH  lecturers: verified posts and comments, official replies
-//   REP_PASSWORD_HASH       course reps: verified posts and comments
-// The demo passwords are given to markers in the team's report, not written here.
-const ROLE_PASSWORDS = [
-    'staff'    => ['env' => 'ADMIN_PASSWORD_HASH',    'hash' => '$2y$10$yRtPxg0ZH3x9FCl7nAz75eVbVxCgJOvUolutsljqK9QsBisoWv/Ru'],
-    'lecturer' => ['env' => 'LECTURER_PASSWORD_HASH', 'hash' => '$2y$10$TrOz7GKIXgJjF9anrkHpBeFOlzxsNdKrAdyTWm.jKIic4uSb7TjDK'],
-    'rep'      => ['env' => 'REP_PASSWORD_HASH',      'hash' => '$2y$10$G.yNqmusYAd6KBrEcrhooubdWwvdmQOm6MWYm8VBuhlYbAsha03G.'],
-];
+//   ADMIN_PASSWORD_HASH     staff accounts: moderate, reply, export
+//   LECTURER_PASSWORD_HASH  lecturer accounts: verified posts and comments, official replies
+//   REP_PASSWORD_HASH       course rep accounts: verified posts and comments
+const ROLE_HASH_ENV = ['staff' => 'ADMIN_PASSWORD_HASH', 'lecturer' => 'LECTURER_PASSWORD_HASH', 'rep' => 'REP_PASSWORD_HASH'];
 const ADMIN_COOKIE = 'fb_admin';
 const ADMIN_SESSION_SECONDS = 2 * 60 * 60; // 2 hours
+// Checked against when the email is unknown, so a wrong email takes as long as a wrong password
+const DUMMY_HASH = '$2y$10$BsF8BKlnPdvLtby.ygzaNOqARI9R7aMWt8ziPpOQ/0xyjKJd9KtYG';
 
-function check_role_password(string $role, string $password): bool
+/** Every account, keyed by id. */
+function users(): array
 {
-    if (!isset(ROLE_PASSWORDS[$role])) {
-        return false;
+    static $users = null;
+    if ($users === null) {
+        $users = [];
+        foreach (require __DIR__ . '/users.php' as $u) {
+            if (isset(ROLE_HASH_ENV[$u['role']]) && preg_match('/^[a-z0-9-]+$/', $u['id'])) {
+                $u['email'] = strtolower($u['email']);
+                $users[$u['id']] = $u;
+            }
+        }
     }
-    $hash = getenv(ROLE_PASSWORDS[$role]['env']) ?: ROLE_PASSWORDS[$role]['hash'];
-    return password_verify($password, $hash);
+    return $users;
 }
 
-// Cookie value = role . expiry . issued-at (milliseconds) . signature.
+function user_by_email(string $email): ?array
+{
+    $email = strtolower(trim($email));
+    foreach (users() as $u) {
+        if (hash_equals($u['email'], $email)) {
+            return $u;
+        }
+    }
+    return null;
+}
+
+/** The account for this email and password, or null. */
+function check_login(string $email, string $password): ?array
+{
+    $user = user_by_email($email);
+    $hash = $user !== null ? (getenv(ROLE_HASH_ENV[$user['role']]) ?: $user['hash']) : DUMMY_HASH;
+    $ok = password_verify($password, $hash);
+    return ($ok && $user !== null) ? $user : null;
+}
+
+// Cookie value = user id . expiry . issued-at (milliseconds) . signature.
 // Only the server can make the signature, so the cookie can't be forged or edited
-// (changing "rep" to "staff" breaks the signature).
-function login_signature(string $role, string $expires, string $issued): string
+// (changing "u-rep" to "u-staff" breaks the signature). The role is looked up from
+// the account each time, never taken from the cookie.
+function login_signature(string $userId, string $expires, string $issued): string
 {
-    return hash_hmac('sha256', 'login|' . $role . '|' . $expires . '|' . $issued, app_secret());
+    return hash_hmac('sha256', 'login|' . $userId . '|' . $expires . '|' . $issued, app_secret());
 }
 
-// Signing out records the time for that role. Any cookie for the role issued before it
-// stops working, so a copied cookie is useless after sign-out. (One shared password per
-// role, so this signs out every browser with that role: fine for this project.)
-function logout_file(string $role): string
+// Signing out records the time for that account. Any cookie for it issued before then
+// stops working, so a copied cookie is useless after sign-out.
+function logout_file(string $userId): string
 {
-    return dirname(DATA_FILE) . '/logout-' . $role . '.txt';
+    return dirname(DATA_FILE) . '/logout-' . $userId . '.txt';
 }
 
-function last_logout_ms(string $role): int
+function last_logout_ms(string $userId): int
 {
-    $raw = @file_get_contents(logout_file($role));
+    $raw = @file_get_contents(logout_file($userId));
     return ($raw !== false && ctype_digit(trim($raw))) ? (int)trim($raw) : 0;
 }
 
@@ -102,11 +129,11 @@ function is_https(): bool
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 }
 
-function set_login_cookie(string $role): void
+function set_login_cookie(array $user): void
 {
     $expires = (string)(time() + ADMIN_SESSION_SECONDS);
     $issued = now_ms();
-    setcookie(ADMIN_COOKIE, $role . '.' . $expires . '.' . $issued . '.' . login_signature($role, $expires, $issued), [
+    setcookie(ADMIN_COOKIE, $user['id'] . '.' . $expires . '.' . $issued . '.' . login_signature($user['id'], $expires, $issued), [
         'expires' => (int)$expires,
         'path' => '/',
         'httponly' => true,      // JavaScript can't read it
@@ -117,39 +144,38 @@ function set_login_cookie(string $role): void
 
 function clear_login_cookie(): void
 {
-    $role = current_role();
-    if ($role !== null) {
-        @file_put_contents(logout_file($role), now_ms(), LOCK_EX); // revoke this role's cookies issued so far
+    $user = current_user();
+    if ($user !== null) {
+        @file_put_contents(logout_file($user['id']), now_ms(), LOCK_EX); // revoke this account's cookies issued so far
     }
     setcookie(ADMIN_COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict']);
 }
 
-/** The checked parts of the sign-in cookie, or null if there is no valid one. */
-function login_parts(): ?array
+/** The signed-in account (id, email, name, role), or null if there is no valid cookie. */
+function current_user(): ?array
 {
     $cookie = $_COOKIE[ADMIN_COOKIE] ?? '';
     if (!is_string($cookie)) {
         return null; // e.g. fb_admin[]=x arrives as an array
     }
     $parts = explode('.', $cookie);
-    if (count($parts) !== 4 || !isset(ROLE_PASSWORDS[$parts[0]]) || !ctype_digit($parts[1]) || !ctype_digit($parts[2])) {
+    if (count($parts) !== 4 || !isset(users()[$parts[0]]) || !ctype_digit($parts[1]) || !ctype_digit($parts[2])) {
         return null;
     }
-    [$role, $expires, $issued, $signature] = $parts;
-    if ((int)$expires < time() || (int)$issued <= last_logout_ms($role)) {
-        return null; // expired, or issued before that role last signed out
+    [$userId, $expires, $issued, $signature] = $parts;
+    if ((int)$expires < time() || (int)$issued <= last_logout_ms($userId)) {
+        return null; // expired, or issued before that account last signed out
     }
-    if (!hash_equals(login_signature($role, $expires, $issued), $signature)) {
+    if (!hash_equals(login_signature($userId, $expires, $issued), $signature)) {
         return null;
     }
-    return ['role' => $role, 'issued' => $issued];
+    return users()[$userId];
 }
 
 /** 'staff', 'lecturer', 'rep', or null when not signed in. */
 function current_role(): ?string
 {
-    $parts = login_parts();
-    return $parts['role'] ?? null;
+    return current_user()['role'] ?? null;
 }
 
 function is_admin(): bool
@@ -178,6 +204,12 @@ function require_role(array $roles): string
 function author_role(): string
 {
     return current_role() ?? 'student';
+}
+
+/** The signed-in person's name, or null for an anonymous student. */
+function author_name(): ?string
+{
+    return current_user()['name'] ?? null;
 }
 
 // ----- Class code: keeps people from outside the course out -----
@@ -239,7 +271,7 @@ function class_voter(): ?string
 
 /**
  * Who is taking part, as a key for "one vote each": a class member's voter ID,
- * or a signed-in role. Null for visitors who have neither.
+ * or a signed-in account (one vote per person, in any browser). Null for visitors who have neither.
  */
 function participant_key(): ?string
 {
@@ -247,8 +279,8 @@ function participant_key(): ?string
     if ($voter !== null) {
         return 'c:' . $voter;
     }
-    $login = login_parts();
-    return $login ? 'r:' . $login['role'] . ':' . $login['issued'] : null;
+    $user = current_user();
+    return $user !== null ? 'u:' . $user['id'] : null;
 }
 
 /** Refuse visitors without the class code or a sign-in (401, code "class_code"). */

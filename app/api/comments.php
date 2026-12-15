@@ -34,7 +34,7 @@ try {
             if ($s['id'] === $id && is_public($s)) {
                 $visible = array_values(array_filter($s['comments'], fn($c) => $c['status'] === 'visible'));
                 json_ok(array_map(fn($c) => [
-                    'id' => $c['id'], 'author' => $c['author'], 'message' => $c['message'], 'created_at' => $c['created_at'],
+                    'id' => $c['id'], 'author' => $c['author'], 'author_name' => $c['author_name'] ?? null, 'message' => $c['message'], 'created_at' => $c['created_at'],
                 ], $visible));
             }
         }
@@ -69,6 +69,7 @@ try {
     $comment = [
         'id'         => uniqid('c_'),
         'author'     => $author,
+        'author_name' => $author === 'student' ? null : author_name(),
         'message'    => $message,
         'created_at' => gmdate('c'),
         'status'     => $author === 'student' ? 'pending' : 'visible',
@@ -96,7 +97,7 @@ try {
 
     record_hit('comment', COMMENT_WINDOW);
     json_ok([
-        'comment' => ['id' => $comment['id'], 'author' => $comment['author'], 'message' => $comment['message'], 'created_at' => $comment['created_at']],
+        'comment' => ['id' => $comment['id'], 'author' => $comment['author'], 'author_name' => $comment['author_name'], 'message' => $comment['message'], 'created_at' => $comment['created_at']],
         'pending' => $comment['status'] === 'pending',
     ], 201);
 } catch (StorageException | JsonException $e) {
