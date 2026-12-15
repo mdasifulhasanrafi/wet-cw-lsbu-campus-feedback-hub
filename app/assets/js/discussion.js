@@ -75,7 +75,7 @@
       const head = el('p', 'comment-head');
       const when = el('time', 'text-body-secondary', UI.formatDate(c.created_at));
       when.dateTime = c.created_at;
-      head.append(UI.authorBadge(c.author), el('span', 'meta-sep', ' · '), when);
+      head.append(UI.authorBadge(c.author, c.author_name), el('span', 'meta-sep', ' · '), when);
       li.append(head, el('p', 'comment-text', c.message));
       return li;
     }));
@@ -98,7 +98,7 @@
     const verified = session.loggedIn && session.role;
     anonWrap.hidden = !verified;
     if (verified && !anonBox.checked) {
-      postingAs.textContent = 'Commenting as ' + session.roleLabel + ' (verified). It appears straight away.';
+      postingAs.textContent = 'Commenting as ' + (session.name || session.roleLabel) + ' (' + session.roleLabel + ', verified). It appears straight away.';
     } else {
       postingAs.textContent = 'Commenting anonymously. A moderator checks student comments before they appear.';
     }
@@ -126,7 +126,7 @@
   async function openComments(s, card) {
     current = { suggestion: s, card };
     quote.textContent = s.message;
-    metaLine.replaceChildren(el('span', 'meta-key', 'From '), UI.authorBadge(s.author),
+    metaLine.replaceChildren(el('span', 'meta-key', 'From '), UI.authorBadge(s.author, s.author_name),
       el('span', 'meta-sep', ' · '), el('span', 'meta-key', 'For '), el('span', null, UI.AUDIENCE_LABELS[s.audience] || 'Everyone'));
     session = await Session.ready;
     renderReply(s);

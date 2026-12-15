@@ -41,7 +41,7 @@ Keep the server running. In a second terminal, in the project folder (Git Bash o
 bash test.sh http://localhost:8000
 ```
 
-Every line should say `PASS`. Without secrets only the public checks run. For the full run (118 checks: students, course reps, lecturers and staff), give the class code and the three passwords from the report:
+Every line should say `PASS`. Without secrets only the public checks run. For the full run (126 checks: students, course reps, lecturers and staff), give the class code and the three demo accounts' passwords from the report:
 
 ```bash
 CLASS_TEST_CODE='…' ADMIN_TEST_PASSWORD='…' LECTURER_TEST_PASSWORD='…' REP_TEST_PASSWORD='…' \
@@ -73,7 +73,8 @@ Test posts are deleted again at the end. CI makes its own random passwords and c
 │   ├── lib/
 │   │   ├── storage.php         read_all(), update_locked() with flock, field defaults
 │   │   ├── response.php        json_ok(), json_error(), method + body checks
-│   │   ├── security.php        role sign-in, class code, voter IDs, CSRF, rate limits, word filter
+│   │   ├── security.php        email sign-in, class code, voter IDs, CSRF, rate limits, word filter
+│   │   ├── users.php           the accounts that can sign in (email, name, role, password hash)
 │   │   └── categories.php      categories, topic tags, "For" and "From" lists
 │   ├── assets/
 │   │   ├── css/styles.css      LSBU-inspired theme on top of Bootstrap
@@ -88,12 +89,14 @@ Test posts are deleted again at the end. CI makes its own random passwords and c
 │   │       ├── join.js         class-code dialog
 │   │       ├── admin.js        sign-in, staff dashboard and review queue
 │   │       ├── frame-guard.js  stops other sites framing the pages
+│   │       ├── mine.js         "Your suggestions": follow your own posts on this device
 │   │       └── submit.js       form submit flow
 │   ├── data/
 │   │   └── suggestions.json    Starting data (sample suggestions)
 │   └── schema/
 │       └── suggestions.schema.json   JSON schema checked by CI
 ├── test.sh                     Automatic checks (run locally and in CI)
+├── TESTING.md                  Test evidence: tools, results, fixes, attack tests
 ├── app.yaml                    Wasmer app: name, owner, storage volume
 ├── wasmer.toml                 Wasmer package (optional token deploy)
 ├── .github/workflows/ci.yml    CI: checks + optional deploy
@@ -101,6 +104,25 @@ Test posts are deleted again at the end. CI makes its own random passwords and c
 ```
 
 ## How it works
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        P["HTML pages<br>index · submit · about · admin"]
+        J["JavaScript<br>api.js · wishlist.js · upvote.js · …"]
+    end
+    subgraph Server["PHP on Wasmer Edge"]
+        E["api/*.php endpoints<br>check method, input, role"]
+        L["lib/<br>security · storage · response"]
+    end
+    D[("suggestions.json<br>on the /storage volume")]
+    P --> J
+    J -- "fetch() GET / POST JSON" --> E
+    E --> L
+    L -- "flock LOCK_SH read<br>LOCK_EX write" --> D
+    E -- "{ok, data} or {ok:false, error}" --> J
+    J -- "update the DOM, no reload" --> P
+```
 
 1. The browser loads a page from `app/`.
 2. The page's JavaScript calls an endpoint in `api/` with `fetch()`.
@@ -114,6 +136,7 @@ Every response uses the same envelope: `{"ok": true, "data": ...}` or `{"ok": fa
 | Method + path | Input | Success | Errors |
 |---|---|---|---|
 | `GET api/suggestions.php` | optional `?category=`, `?audience=`, `?sort=top\|new\|discussed` | `200` approved suggestions only | `400` unknown filter or sort |
+| `GET api/suggestions.php?mine=` | up to 20 ids, comma-separated (saved by the browser that posted them) | `200` `[{id, status, upvotes, downvotes, comment_count, reply}]`, never the message text | `400` bad or too many ids |
 | `POST api/suggestions.php` | JSON `{category, audience, module_code?, message, tags?, anonymous?}` | `201` the new suggestion (`pending` for students, `open` for signed-in roles) | `400` validation, `401` no class code, `409` duplicate, `422` abusive word, `429` |
 | `POST api/upvote.php` | JSON `{id, direction?}` (`up` default, or `down`) | `200` `{id, upvotes, downvotes, my_vote}` | `401` no class code, `404`, `409` already voted, `429` |
 | `GET api/comments.php?id=` | | `200` approved comments | `404` |
@@ -121,8 +144,8 @@ Every response uses the same envelope: `{"ok": true, "data": ...}` or `{"ok": fa
 | `POST api/report.php` | JSON `{id, reason}` (`spam`, `offensive`, `personal`, `wrong-place`, `other`) | `200` `{id, underReview}` | `400`, `401`, `404`, `409` already reported, `429` |
 | `POST api/reply.php` | JSON `{id, text}` or `{id, remove: true}`, **lecturers and staff** | `200` `{id, reply}` | `400`, `401`, `404`, `422` |
 | `POST api/status.php` | JSON `{id, status}` (`pending`, `open`, `planned`, `done`, `hidden`), **staff only** | `200` `{id, status}` | `400`, `401`, `404` |
-| `GET api/admin.php?action=session` | | `200` `{loggedIn, role, roleLabel, classMember, canTakePart}` | |
-| `POST api/admin.php?action=login` | JSON `{role, password}` (`staff`, `lecturer`, `rep`) | `200`, sets the sign-in cookie | `400` unknown role, `401` wrong password, `429` after 5 wrong tries in 15 min |
+| `GET api/admin.php?action=session` | | `200` `{loggedIn, role, roleLabel, name, email, classMember, canTakePart}` | |
+| `POST api/admin.php?action=login` | JSON `{email, password}` | `200` `{role, name, email, …}`, sets the sign-in cookie | `400` not an email, `401` wrong email or password (never says which), `429` after 5 wrong tries in 15 min |
 | `POST api/admin.php?action=join` | JSON `{code}` | `200`, sets the anonymous class cookie | `401` wrong code, `429` after 10 tries an hour |
 | `POST api/admin.php?action=logout` | | `200` | |
 | `GET api/admin.php?action=queue` | **staff** | `200` `{posts, comments, reported, spikes}` | `401` |
@@ -204,7 +227,7 @@ Tags appear on the card, are searchable on the Wishlist, can be filtered on the 
 - **Outsiders:** posting, voting, commenting and reporting need the **class code** (or a sign-in). Entering it gives the browser a random **anonymous voter ID** in an `HttpOnly` cookie signed with the secret key and the current code (changing the code signs everyone out). Only 10 code attempts an hour per connection, so nobody can mint lots of voter IDs.
 - **Repeat votes:** the server stores one vote per suggestion per voter ID (scrambled) and refuses a second one with `409`, so clearing the browser doesn't help. Each voter can cast at most 30 votes an hour. The limit counts per voter, not per connection, because a whole class on campus Wi-Fi can share one connection.
 - **Vote waves:** the review queue flags any suggestion with 15+ votes in the last hour, and staff can **reset its votes**.
-- **Roles:** staff, lecturers and course reps each have their own password, checked with `password_verify()` against a hash (never stored in plain text). Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie with the role, signed with a secret key and valid for 2 hours; changing the role in the cookie breaks the signature. **Signing out revokes every cookie for that role issued before it.** 5 wrong passwords in 15 minutes locks sign-in. Course reps can't moderate or reply; lecturers can reply but not moderate.
+- **Accounts:** staff, lecturers and course reps sign in with their own email and password, checked with `password_verify()` against a hash (never stored in plain text). A wrong email and a wrong password get the same answer and take the same time, so emails can't be guessed. Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie with the account ID, signed with a secret key and valid for 2 hours; the role is looked up from the account each time, never read from the cookie, and editing the cookie breaks the signature. **Signing out revokes every cookie for that account issued before it.** Signed-in people get one vote per account in any browser. 5 wrong passwords in 15 minutes locks sign-in. Course reps can't moderate or reply; lecturers can reply but not moderate.
 - **CSRF:** every change must carry `X-Requested-With: fetch`, which other websites can't add to a form post.
 - **Spam:** at most 10 suggestions and 10 comments per connection every 10 minutes, **plus site-wide caps** (40 suggestions, 60 comments, 3,000 votes an hour and 20 wrong passwords) that faking the `X-Forwarded-For` header can't dodge (`429`). Behind the host's proxy only the last `X-Forwarded-For` entry (added by the proxy) is trusted. Also a hidden bot-trap field and a duplicate check (`409`). Staff can hide or delete anything that gets through.
 - **Abusive words:** a word list in `lib/security.php` blocks common swear words (`422`), including tricks: `sh1t`, `$h!t`, `SHIT`, `s h i t`, `s.h.i.t`, `shiiiit`, `f*ck`, `shitty`, and look-alike letters from other alphabets (`ѕhіt` in Cyrillic). Whole words only, so Scunthorpe, Dickens or "class assessment" are fine.
@@ -228,10 +251,23 @@ The team ran 82 attacks against a copy of the app started like the live site: XS
 - Filter buttons use `aria-pressed`; the result count is announced with `aria-live`.
 - Comments, report, class-code and reply dialogs are Bootstrap modals with labelled forms and inline errors; vote buttons use `aria-pressed`, and their visible text is their accessible name.
 - Verified roles are shown in words ("✓ Course Rep (verified)"), not by colour alone.
+- **Your suggestions** (Submit page): the browser remembers the posts it made (localStorage, this device only) and fetches their latest status, so a student can see when a moderator approves their post or staff reply, without giving a name. Status updates are announced with `aria-live`.
+
+Full test results (Accessibility Insights, the W3C validator, the contrast checker and the attack tests) are in [TESTING.md](TESTING.md).
 
 ## Sign-in, moderation and the staff dashboard
 
-Open `admin.html` (the **Sign in** link in the navbar). Choose **Staff**, **Lecturer** or **Course Rep** and enter that role's password. The passwords and the class code are given to markers in the report; they are not in this README or the code.
+Open `admin.html` (the **Sign in** link in the navbar) and sign in with a **university email and password**. Each person has their own account in `app/lib/users.php`, and the account decides the role (Staff, Lecturer or Course Rep). There is no sign-up page: accounts are made in advance by the team. Students never sign in; they stay anonymous and only enter the class code.
+
+| Demo account | Role |
+|---|---|
+| `staff@demo.lsbu.ac.uk` | Staff (moderator) |
+| `lecturer@demo.lsbu.ac.uk` | Lecturer |
+| `rep@demo.lsbu.ac.uk` | Course Rep |
+
+The passwords and the class code are given to markers in the report; they are not in this README or the code (only their hashes are). Posts, comments and official replies from a signed-in person show their **name** next to the verified role badge.
+
+To add a person, copy a line in `app/lib/users.php`, give it a new `id`, `email`, `name` and `role`, and a hash made with the command below. The file is PHP, so even if a browser asks for it, the server runs it and sends nothing.
 
 | | Student (class code) | Course Rep | Lecturer | Staff |
 |---|---|---|---|---|
@@ -250,13 +286,13 @@ The staff dashboard:
 - **Table:** change any status, write the official reply, reset votes, or delete with a confirmation.
 - **Export CSV:** downloads exactly what the filters show, ready for Excel, with From, For, votes, reports, comments and the official reply.
 
-To change a password or the class code on the live site, set `ADMIN_PASSWORD_HASH`, `LECTURER_PASSWORD_HASH`, `REP_PASSWORD_HASH` or `CLASS_CODE_HASH` in Wasmer's environment variables to the output of:
+To change the class code on the live site, or every password for one role, set `CLASS_CODE_HASH`, `ADMIN_PASSWORD_HASH`, `LECTURER_PASSWORD_HASH` or `REP_PASSWORD_HASH` in Wasmer's environment variables (CI does this with random test passwords) to the output of:
 
 ```bash
 php -r "echo password_hash('the-new-password-or-code', PASSWORD_DEFAULT);"
 ```
 
-**Known limits (for the report):** one shared password per role and one shared class code, rather than individual university accounts (a real deployment would use LSBU single sign-on); someone who has the class code can still get a new voter ID by clearing the browser, though only 10 times an hour per connection, and staff can see and reset vote waves; the word list is short and English-only.
+**Known limits (for the report):** accounts are made in advance in a file rather than through sign-up, and there is one shared class code (a real deployment would use LSBU single sign-on); someone who has the class code can still get a new voter ID by clearing the browser, though only 10 times an hour per connection, and staff can see and reset vote waves; the word list is short and English-only.
 
 ## CI
 
@@ -265,7 +301,7 @@ php -r "echo password_hash('the-new-password-or-code', PASSWORD_DEFAULT);"
 1. `php -l` on every PHP file
 2. `app/data/suggestions.json` validated against `app/schema/suggestions.schema.json`
 3. `html-validate` on the four pages
-4. Starts `php -S` with random passwords and class code, and runs all 118 checks in `test.sh`
+4. Starts `php -S` with random passwords and class code, and runs all 126 checks in `test.sh`
 
 A second job deploys to Wasmer only if a `WASMER_TOKEN` secret is set; otherwise it's skipped.
 

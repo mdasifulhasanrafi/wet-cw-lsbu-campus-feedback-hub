@@ -88,6 +88,7 @@ function with_defaults(array $s): array
     $s += [
         'tags'      => [],
         'author'    => 'student',
+        'author_name' => null,
         'audience'  => 'everyone',
         'downvotes' => 0,
         'reports'   => 0,

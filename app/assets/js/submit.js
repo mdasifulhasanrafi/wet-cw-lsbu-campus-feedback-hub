@@ -2,6 +2,8 @@
  * assets/js/submit.js — submission form behaviour. (M1)
  * Validates with Validate (validate.js), posts with Api (api.js),
  * then shows the new suggestion without reloading the page.
+ * The new suggestion is also remembered on this device (mine.js), so the
+ * student can follow its status later without giving their name.
  *
  * Students post anonymously and their suggestion waits for a moderator.
  * Signed-in course reps, lecturers and staff post with their role, live at once
@@ -29,7 +31,7 @@
     postingAs.replaceChildren();
     const strong = document.createElement('strong');
     if (verified) {
-      strong.textContent = 'Posting as ' + session.roleLabel + ' (verified).';
+      strong.textContent = 'Posting as ' + (session.name || session.roleLabel) + ' (' + session.roleLabel + ', verified).';
       postingAs.append(strong, document.createTextNode(' Your role shows on the card and the suggestion appears straight away.'));
       postingAs.className = 'alert alert-info posting-as mb-4';
     } else {
@@ -81,6 +83,11 @@
       Validate.updateCounter(form);
       Validate.updateTagState(form); // hide the tags again
       updatePostingAs();
+
+      if (window.Mine) {
+        Mine.remember(created);   // so the student can follow it under "Your suggestions"
+        Mine.render();
+      }
 
       const pending = created.status === 'pending';
       UI.showToast(pending
